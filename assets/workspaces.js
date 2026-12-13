@@ -10,17 +10,18 @@
  */
 (function(){
   'use strict';
+  // 평균임금·난청·근골격계·진폐는 '정보공개 청구시스템' 안의 청구 유형으로 옮겼습니다(assets/disclosure-config.js).
+  // 예전 주소(#average-wage 등)는 app.js 에서 정보공개 청구 화면으로 이어 줍니다.
   var WORKSPACES = [
     { route: 'insurance', view: 'write', title: '4대보험 청구시스템', nav: '4대보험 청구', icon: 'shield', ready: true,
       desc: '위임자·수임자 정보로 국민연금·세무서·근로복지공단 서류를 자동 작성하고 미리보기·다운로드' },
-    { route: 'average-wage', title: '평균임금', icon: 'calculator', ready: false, desc: '평균임금 산정 업무' },
-    { route: 'hearing-loss', title: '난청', icon: 'ear', ready: false, desc: '소음성 난청 산재 업무' },
-    { route: 'musculoskeletal', title: '근골격계', icon: 'bone', ready: false, desc: '근골격계 질환 산재 업무' },
-    { route: 'pneumoconiosis', title: '진폐', icon: 'lungs', ready: false, desc: '진폐 산재 업무' }
+    { route: 'disclosure', view: 'disclosure', title: '정보공개 청구시스템', nav: '정보공개 청구', icon: 'document', ready: true,
+      desc: '일반산재·근골격계, 평균임금, 난청, 진폐 정보공개 청구 — 위임자·수임자 정보로 유형별 청구서 작성' }
   ];
 
   // 업무 카드 아이콘(선 그림 SVG — 원래 프로그램의 templates/workspaces/_icons.html 과 같음)
   var ICONS = {
+    document: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
     shield: '<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
     calculator: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01M16 17h.01"/>',
     ear: '<path d="M7 9a5 5 0 0 1 10 0c0 3-2 3.5-3 5.5S13 19 11 19a2.5 2.5 0 0 1-2.5-2.5"/><path d="M10 9.5a2 2 0 0 1 4 0c0 1-1 1.5-1.5 2"/>',

@@ -5,6 +5,8 @@
  *  - '계정' 시트: 직원 계정 (비밀번호는 해시로만 저장)
  *  - '발급기록' 시트: 다운로드·팩스 발급 기록 (언제·누가·업무·서류·위임자 이름·수임자 이름·방식·파일 지문 — 주민등록번호는 기록하지 않음)
  *  - '팩스발송' 시트: 팩스 보내기 요청과 결과. 보낼 PDF 는 중계 서버가 가져갈 때까지만 드라이브에 잠시 두고 바로 지움
+ *  - '정보공개_팩스수신처' 시트: 정보공개 청구서를 받는 근로복지공단 부서·팩스번호(관리자만 등록·수정, 직원은 검증·사용 중인 곳만 조회)
+ *    4대보험 청구의 수신처(국민연금 관할지사 자료·근로복지공단 고정 번호)와는 따로 관리
  *
  * 팩스 설정(편집기 왼쪽 톱니바퀴 '프로젝트 설정' → 스크립트 속성):
  *  - FAX_MODE  : test(기본, 실제로 보내지 않음) 또는 relay(클라우드 중계 서버를 거쳐 하나팩스로 보냄)
@@ -15,7 +17,7 @@
  */
 
 // 서버 코드 버전 — 화면이 이 값을 보고 '예전 서버' 안내를 띄움. Code.gs 를 바꿀 때마다 올림
-var SERVER_VERSION = '20261129';
+var SERVER_VERSION = '20261214';
 var SHEET_USERS = '계정';
 var SHEET_LOG = '발급기록';
 var USER_HEADERS = ['아이디', '이름', '역할', '상태', '솔트', '비밀번호해시', '비밀번호변경필요', '생성일', '마지막로그인'];
@@ -93,7 +95,15 @@ var ROUTES = {
   'fax.send': faxSend_,
   'fax.status': faxStatus_,
   'relay.poll': relayPoll_,
-  'relay.report': relayReport_
+  'relay.report': relayReport_,
+  'foi.recipients': foiRecipients_,
+  'admin.foiRcp.list': adminFoiRcpList_,
+  'admin.foiRcp.save': adminFoiRcpSave_,
+  'admin.foiRcp.setActive': adminFoiRcpSetActive_,
+  'admin.foiRcp.delete': adminFoiRcpDelete_,
+  'admin.foiRcp.import': adminFoiRcpImport_,
+  'foi.contents': foiContents_,
+  'admin.foiContent.save': adminFoiContentSave_
 };
 
 // ===================== 최초 설정 =====================
@@ -104,6 +114,8 @@ function setup() {
   ensureSheet_(ss, SHEET_USERS, USER_HEADERS);
   ensureSheet_(ss, SHEET_LOG, LOG_HEADERS);
   ensureSheet_(ss, SHEET_FAX, FAX_HEADERS);
+  foiRcpSheet_();
+  foiContentSheet_();   // 정보공개 기본 청구 내용(처음 한 번 기본값 4개 등록, 이미 있으면 그대로)
   var users = readUsers_();
   var hasAdmin = users.some(function (u) { return u.role === '관리자'; });
   if (hasAdmin) {
@@ -556,12 +568,348 @@ function relayReport_(req) {
   return {};
 }
 
+
+// ===================== 정보공개 청구 팩스 수신처 =====================
+// 시트 '정보공개_팩스수신처' 한 줄 = 수신처 1곳(기관 × 담당부서 × 팩스번호). 한 부서에 번호가 여럿이면 줄도 여럿.
+// 부서 분류(재활보상부·소음성난청전담TF·진폐보상부)로 청구 유형과 이어짐 — 유형 → 분류 연결은 화면의 assets/disclosure-config.js
+//   일반산재 및 근골격계·평균임금 → 재활보상부(같은 줄을 함께 씀, 따로 복사하지 않음) / 난청 → 소음성난청전담TF / 진폐 → 진폐보상부
+// 직원 화면에는 '검증완료' 이면서 '사용' 인 줄만 보냄. 팩스번호·날짜는 글자(텍스트 서식)로 저장해 앞자리 0 이 지워지지 않게 함.
+// 나중에 하나팩스로 보낼 때도 화면이 보낸 번호를 믿지 않고 수신처ID 로 이 시트를 다시 찾아 검증·사용 여부와 번호를 확인할 것.
+var SHEET_FOI_RCP = '정보공개_팩스수신처';
+var FOI_RCP_HEADERS = ['수신처ID', '지역본부', '기관명', '담당부서', '부서분류', '팩스번호', '제출기관장', '출처', '최종확인일', '검증여부', '사용여부',
+                       '등록일시', '수정일시', '수정자'];
+var FR = { id: 0, region: 1, org: 2, dept: 3, cat: 4, fax: 5, head: 6, source: 7, checked: 8, verified: 9, active: 10, created: 11, updated: 12, by: 13 };
+var FOI_CATS = { '재활보상부': 'RH', '소음성난청전담TF': 'NH', '진폐보상부': 'PN' };   // 분류 → 자동 ID 앞글자
+var FOI_VERIFIED = '검증완료', FOI_UNVERIFIED = '미검증', FOI_ON = '사용', FOI_OFF = '중지';
+var FOI_IMPORT_MAX = 1000;
+
+function foiRcpSheet_() {
+  var sh = ensureSheet_(SpreadsheetApp.getActiveSpreadsheet(), SHEET_FOI_RCP, FOI_RCP_HEADERS);
+  if (!PropertiesService.getScriptProperties().getProperty('foiRcpFormat')) {   // 처음 한 번: 모든 칸을 텍스트 서식으로
+    sh.getRange(1, 1, Math.max(sh.getMaxRows(), 1000), FOI_RCP_HEADERS.length).setNumberFormat('@');
+    PropertiesService.getScriptProperties().setProperty('foiRcpFormat', '1');
+  }
+  return sh;
+}
+
+function kstNow_() { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'); }
+function kstToday_() { return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd'); }
+
+/** 팩스번호 → 숫자만. 우리나라 지역번호·0505 등 지능망·070 형식만 받음 */
+function foiFaxDigits_(v) {
+  var d = digits_(v);
+  return /^(02\d{7,8}|0(3[1-3]|4[1-4]|5[1-5]|6[1-4])\d{7,8}|050\d{8,9}|070\d{8})$/.test(d) ? d : '';
+}
+function foiFaxFmt_(d) {
+  if (/^02/.test(d)) return d.replace(/^(02)(\d{3,4})(\d{4})$/, '$1-$2-$3');
+  if (/^050/.test(d)) return d.replace(/^(050\d)(\d{3,4})(\d{4})$/, '$1-$2-$3');
+  return d.replace(/^(0\d{2})(\d{3,4})(\d{4})$/, '$1-$2-$3');
+}
+/** 글자 칸 정리: 앞뒤 공백·줄바꿈 없앰, 수식으로 읽히는 앞글자(= + - @) 제거, 길이 제한 */
+function foiText_(v, max) {
+  return String(v === undefined || v === null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().replace(/^[=+\-@]+/, '').trim().slice(0, max || 60);
+}
+function foiDate_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Seoul', 'yyyy-MM-dd');
+  var s = String(v || '').trim().replace(/[./]/g, '-').replace(/\s+/g, '');
+  var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})-?$/);
+  if (!m) return s ? null : '';
+  var y = +m[1], mo = +m[2], d = +m[3], t = new Date(Date.UTC(y, mo - 1, d));
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) return null;
+  return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2);
+}
+
+function foiRow_(r, i) {
+  var fax = digits_(r[FR.fax]);
+  return {
+    row: i + 2, id: String(r[FR.id]).trim(), region: String(r[FR.region]), org: String(r[FR.org]), dept: String(r[FR.dept]),
+    category: String(r[FR.cat]), fax: fax, faxText: fax ? foiFaxFmt_(fax) : String(r[FR.fax]), head: String(r[FR.head]),
+    source: String(r[FR.source]), checked: foiDate_(r[FR.checked]) || String(r[FR.checked] || ''),
+    verified: String(r[FR.verified]) === FOI_VERIFIED, active: String(r[FR.active]) !== FOI_OFF,
+    created: toIso_(r[FR.created]), updated: toIso_(r[FR.updated]), by: String(r[FR.by] || '')
+  };
+}
+function foiReadAll_() {
+  var sh = foiRcpSheet_(), n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, FOI_RCP_HEADERS.length).getValues().map(foiRow_).filter(function (x) { return x.id; });
+}
+function foiUsable_(x) { return x.verified && x.active && !!x.fax && !!FOI_CATS[x.category]; }
+/** 화면으로 보내는 모양(시트 줄 번호 등 내부 값은 빼고) */
+function foiPublic_(x, full) {
+  var o = { id: x.id, region: x.region, org: x.org, dept: x.dept, category: x.category, fax: x.fax, faxText: x.faxText, head: x.head,
+            source: x.source, checked: x.checked, verified: x.verified, active: x.active };
+  if (full) { o.created = x.created; o.updated = x.updated; o.by = x.by; o.usable = foiUsable_(x); }
+  return o;
+}
+function foiKey_(x) { return [x.org, x.dept, x.fax].map(function (v) { return String(v).replace(/\s+/g, ''); }).join('|'); }
+
+/**
+ * 들어온 값(관리자 화면·엑셀 한 줄) 검사 → { item, errors[] }.
+ * 검증완료로 두려면 출처와 최종확인일이 있어야 함. 팩스번호 앞자리 0 이 빠진 값은 임의로 고치지 않고 오류로 돌려보냄.
+ */
+function foiClean_(raw) {
+  raw = raw || {};
+  var errors = [];
+  var item = {
+    id: foiText_(raw.id, 30), region: foiText_(raw.region, 30), org: foiText_(raw.org, 40), dept: foiText_(raw.dept, 30),
+    category: foiText_(raw.category, 20), head: foiText_(raw.head, 50), source: foiText_(raw.source, 120)
+  };
+  if (item.id && !/^[A-Za-z0-9_-]{2,30}$/.test(item.id)) errors.push('수신처ID는 영문·숫자·-_ 로 2~30자여야 해요.');
+  if (!item.org) errors.push('기관명(지사명)을 입력해 주세요.');
+  if (!item.dept) errors.push('담당부서를 입력해 주세요.');
+  if (!FOI_CATS[item.category]) errors.push('부서 분류는 재활보상부·소음성난청전담TF·진폐보상부 중 하나여야 해요.');
+  var rawFax = String(raw.fax === undefined || raw.fax === null ? '' : raw.fax).trim();
+  item.fax = foiFaxDigits_(rawFax);
+  if (!rawFax) errors.push('팩스번호를 입력해 주세요.');
+  else if (!item.fax) errors.push(/^[1-9]\d{7,10}$/.test(digits_(rawFax))
+    ? '팩스번호 앞자리 0이 없어요(엑셀에서 숫자로 바뀌었을 수 있어요). 하이픈을 넣거나 칸을 텍스트로 바꿔 주세요: ' + rawFax
+    : '팩스번호 형식이 올바르지 않아요: ' + rawFax);
+  if (!item.head) errors.push("제출기관장 명칭(청구서의 '○○○ 귀하')을 입력해 주세요.");
+  var checked = foiDate_(raw.checked);
+  if (checked === null) { errors.push('최종확인일은 2026-12-13 형식으로 입력해 주세요.'); checked = ''; }
+  item.checked = checked;
+  var v = String(raw.verified === true ? FOI_VERIFIED : raw.verified === false ? FOI_UNVERIFIED : raw.verified || '').trim();
+  item.verified = /^(검증완료|검증|확인|완료|Y|YES|TRUE|O)$/i.test(v);
+  var a = String(raw.active === true ? FOI_ON : raw.active === false ? FOI_OFF : raw.active || '').trim();
+  item.active = !/^(중지|미사용|사용안함|비활성|N|NO|FALSE|X)$/i.test(a);
+  if (item.verified && (!item.source || !item.checked)) errors.push('검증완료로 두려면 출처와 최종확인일을 함께 입력해 주세요.');
+  return { item: item, errors: errors };
+}
+function foiNextId_(list, cat, taken) {
+  var pre = FOI_CATS[cat] || 'FR', max = 0, re = new RegExp('^' + pre + '-(\\d+)$');
+  list.concat(taken || []).forEach(function (x) { var m = String(x.id || x).match(re); if (m) max = Math.max(max, +m[1]); });
+  return pre + '-' + ('000' + (max + 1)).slice(-4);
+}
+function foiValues_(item, me, created) {
+  var now = kstNow_();
+  return [item.id, item.region, item.org, item.dept, item.category, foiFaxFmt_(item.fax), item.head, item.source, item.checked,
+          item.verified ? FOI_VERIFIED : FOI_UNVERIFIED, item.active ? FOI_ON : FOI_OFF, created || now, now, me.id];
+}
+function foiWrite_(sh, row, values) {
+  var rg = sh.getRange(row, 1, 1, FOI_RCP_HEADERS.length);
+  rg.setNumberFormat('@');            // 앞자리 0·날짜가 숫자/날짜로 바뀌지 않게
+  rg.setValues([values]);
+}
+/** 같은 기관·부서·팩스번호가 이미 있는지(자기 자신 제외) */
+function foiDuplicate_(list, item, exceptId) {
+  var k = foiKey_(item);
+  return list.filter(function (x) { return x.id !== exceptId && foiKey_(x) === k; })[0] || null;
+}
+
+/** 직원·관리자 공통: 청구 화면에서 고를 수 있는 수신처(검증완료 + 사용) */
+function foiRecipients_(req) {
+  auth_(req);
+  return { items: foiReadAll_().filter(foiUsable_).map(function (x) { return foiPublic_(x); }), categories: Object.keys(FOI_CATS) };
+}
+
+function adminFoiRcpList_(req) {
+  auth_(req, { admin: true });
+  return { items: foiReadAll_().map(function (x) { return foiPublic_(x, true); }), categories: Object.keys(FOI_CATS) };
+}
+
+/** 등록(originalId 없음) 또는 수정(originalId = 고칠 줄의 ID) */
+function adminFoiRcpSave_(req) {
+  var me = auth_(req, { admin: true });
+  var c = foiClean_(req.item);
+  if (c.errors.length) throw appError_(c.errors.join(' '));
+  var item = c.item, originalId = foiText_(req.originalId, 30);
+  return withLock_(function () {
+    var sh = foiRcpSheet_(), list = foiReadAll_(), old = null;
+    if (originalId) {
+      old = list.filter(function (x) { return x.id === originalId; })[0];
+      if (!old) throw appError_('고치려는 수신처를 찾지 못했어요. 목록을 새로 고친 뒤 다시 시도해 주세요.');
+      if (!item.id) item.id = old.id;
+    } else if (!item.id) item.id = foiNextId_(list, item.category);
+    if (list.some(function (x) { return x.id === item.id && (!old || x.id !== old.id); })) throw appError_('이미 있는 수신처ID예요: ' + item.id);
+    var dup = foiDuplicate_(list, item, old && old.id);
+    if (dup) throw appError_('같은 기관·담당부서·팩스번호가 이미 등록되어 있어요(' + dup.id + ').');
+    var values = foiValues_(item, me, old && old.created);
+    if (old) foiWrite_(sh, old.row, values);
+    else foiWrite_(sh, sh.getLastRow() + 1, values);
+    var sameFax = list.filter(function (x) { return x.fax === item.fax && x.id !== item.id && (!old || x.id !== old.id); });
+    return { item: foiPublic_(foiRow_(values, 0), true),
+             warning: sameFax.length ? '같은 팩스번호를 쓰는 수신처가 ' + sameFax.length + '곳 더 있어요: ' + sameFax.map(function (x) { return x.id; }).join(', ') : '' };
+  });
+}
+
+/** 사용 / 중지만 바꿈(직원 화면에서 바로 빠지거나 다시 보임). 미검증 줄은 사용으로 바꿔도 직원에게는 안 보임 */
+function adminFoiRcpSetActive_(req) {
+  var me = auth_(req, { admin: true });
+  var id = foiText_(req.id, 30);
+  return withLock_(function () {
+    var x = foiReadAll_().filter(function (r) { return r.id === id; })[0];
+    if (!x) throw appError_('수신처를 찾지 못했어요.');
+    var sh = foiRcpSheet_();
+    sh.getRange(x.row, FR.active + 1).setValue(req.active ? FOI_ON : FOI_OFF);
+    sh.getRange(x.row, FR.updated + 1).setValue(kstNow_());
+    sh.getRange(x.row, FR.by + 1).setValue(me.id);
+    return { id: id, active: !!req.active };
+  });
+}
+
+function adminFoiRcpDelete_(req) {
+  auth_(req, { admin: true });
+  var id = foiText_(req.id, 30);
+  return withLock_(function () {
+    var x = foiReadAll_().filter(function (r) { return r.id === id; })[0];
+    if (!x) throw appError_('수신처를 찾지 못했어요.');
+    foiRcpSheet_().deleteRow(x.row);
+    return { id: id };
+  });
+}
+
+/**
+ * 엑셀 일괄 등록. commit=false 면 미리보기(각 줄의 상태만 돌려줌), commit=true 면 '신규' 줄만 추가.
+ * 기존 줄은 절대 바꾸지 않음 — 같은 수신처(기관·부서·팩스번호)는 '이미 있음'으로 건너뛰고, 같은 ID 는 'ID 중복'으로 막음.
+ */
+function adminFoiRcpImport_(req) {
+  var me = auth_(req, { admin: true });
+  var rows = Array.isArray(req.rows) ? req.rows : [];
+  if (!rows.length) throw appError_('등록할 줄이 없어요.');
+  if (rows.length > FOI_IMPORT_MAX) throw appError_('한 번에 ' + FOI_IMPORT_MAX + '줄까지 올릴 수 있어요.');
+  var run = function () {
+    var list = foiReadAll_(), seenKeys = {}, seenIds = {}, out = [], adds = [];
+    rows.forEach(function (raw, i) {
+      var c = foiClean_(raw), item = c.item, r = { line: i + 1, item: null, status: 'new', message: '' };
+      if (c.errors.length) { r.status = 'error'; r.message = c.errors.join(' '); }
+      else {
+        var dup = foiDuplicate_(list, item);
+        var k = foiKey_(item);
+        if (dup) { r.status = 'dup'; r.message = '이미 등록됨(' + dup.id + ') — 기존 값을 바꾸지 않고 건너뜀'; }
+        else if (seenKeys[k]) { r.status = 'dup'; r.message = '파일 안에서 ' + seenKeys[k] + '번째 줄과 같은 수신처 — 건너뜀'; }
+        else if (item.id && (list.some(function (x) { return x.id === item.id; }) || seenIds[item.id])) { r.status = 'idConflict'; r.message = '이미 있는 수신처ID(' + item.id + ') — ID를 비우면 자동으로 붙여요'; }
+        else {
+          if (!item.id) item.id = foiNextId_(list, item.category, Object.keys(seenIds));
+          seenKeys[k] = i + 1; seenIds[item.id] = true;
+          adds.push(item);
+        }
+      }
+      r.item = { id: item.id, region: item.region, org: item.org, dept: item.dept, category: item.category, fax: item.fax,
+                 faxText: item.fax ? foiFaxFmt_(item.fax) : String(raw && raw.fax || ''), head: item.head, source: item.source,
+                 checked: item.checked, verified: item.verified, active: item.active };
+      out.push(r);
+    });
+    var count = function (st) { return out.filter(function (r) { return r.status === st; }).length; };
+    var summary = { total: out.length, add: adds.length, dup: count('dup'), error: count('error'), idConflict: count('idConflict') };
+    if (req.commit && adds.length) {
+      var sh = foiRcpSheet_(), start = sh.getLastRow() + 1;
+      var values = adds.map(function (it) { return foiValues_(it, me); });
+      var rg = sh.getRange(start, 1, values.length, FOI_RCP_HEADERS.length);
+      rg.setNumberFormat('@');
+      rg.setValues(values);
+    }
+    return { rows: out, summary: summary, committed: !!req.commit };
+  };
+  return req.commit ? withLock_(run) : run();
+}
+
+// ===================== 정보공개 기본 청구 내용 =====================
+// 시트 '정보공개_청구내용': 유형별 기본 청구 내용(관리자만 수정). 청구 건마다 직원이 고친 내용은 브라우저에만 있고 여기 저장하지 않음.
+// 첫 줄 '재해자 [위임자 성명]([주민등록번호])의' 은 청구 건마다 위임자 정보로 자동으로 만들어서 여기 넣지 않음(개인정보 저장 안 함).
+var SHEET_FOI_CONTENT = '정보공개_청구내용';
+var FOI_CONTENT_HEADERS = ['청구유형ID', '청구유형명', '기본청구내용', '최종수정일', '최종수정자'];
+var FOI_CONTENT_MAX = 2000;
+var FOI_TAIL = '전자우편 회신 주시면 감사하겠습니다!';
+// 최초 기본값(2026-12-14 제공 원문 그대로). 시트에 없는 유형만 처음 한 번 넣고, 이미 있는 줄은 바꾸지 않음.
+var FOI_CONTENT_SEED = [
+  ['general-msd', '일반산재 및 근골격계', [
+    '1. 보험급여원부(전산, 수기)',
+    '2. 평균임금산정내역서, 평균임금 산정에 참고한 기초자료 일체',
+    '3. 업무상 질병 판정서',
+    '4. 재해조사서(재해조사복명서)',
+    '5. 특별진찰 또는 자문의 회신서',
+    '6. 직업력 조사표, 직업력 정보확인원, 직업력 통합조회 결과',
+    '7. 보험가입자 의견서']],
+  ['average-wage', '평균임금', [
+    '1. 보험급여원부(전산, 수기)',
+    '2. 평균임금산정내역서, 보험급여지급확인원',
+    '3. 평균임금 산정에 참고한 기초 자료 일체']],
+  ['hearing-loss', '난청', [
+    '1. 보험급여원부(전산, 수기)',
+    '2. 평균임금산정내역서, 평균임금 산정에 참고한 기초자료 일체',
+    '3. 업무상 질병 판정서',
+    '4. 재해조사서(재해조사복명서)',
+    '5. 소음성난청 업무관련성 평가 회신서 또는 심사관 의견서',
+    '6. 직업력 조사표, 직업력 정보확인원, 직업력 통합조회 결과',
+    '7. 보험가입자 의견서']],
+  ['pneumoconiosis', '진폐', [
+    '1. 진폐 보험급여원부(전산, 수기), 일반산재 보험급여원부(전산, 수기)',
+    '2. 평균임금산정내역서, 보험급여지급확인원(진폐 및 일반산재 모두 포함)',
+    '3. 사업장 관리카드, 진폐근로자 건강관리카드',
+    '4. 분진작업직력확인서',
+    '5. 정밀진단병력조회서(전산, 수기), 정밀진단검사결과지(전산, 수기)',
+    '6. 진폐 심사 회의 결과지, 요양결정통지서',
+    '7. 폐질등급 결정 당시의 자문의소견서, 주치의소견서, 결정통지서']]
+];
+function foiSeedText_(lines) { return lines.join('\n') + '\n\n' + FOI_TAIL; }
+
+function foiContentSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), fresh = !ss.getSheetByName(SHEET_FOI_CONTENT);
+  var sh = ensureSheet_(ss, SHEET_FOI_CONTENT, FOI_CONTENT_HEADERS);
+  if (fresh) sh.getRange(1, 1, 50, FOI_CONTENT_HEADERS.length).setNumberFormat('@');
+  var have = {};
+  foiContentRows_(sh).forEach(function (r) { have[r.id] = true; });
+  FOI_CONTENT_SEED.forEach(function (x) {
+    if (have[x[0]]) return;   // 이미 있는 유형은 그대로(관리자가 고친 내용을 덮어쓰지 않음)
+    var row = sh.getLastRow() + 1;
+    sh.getRange(row, 1, 1, FOI_CONTENT_HEADERS.length).setNumberFormat('@')
+      .setValues([[x[0], x[1], foiSeedText_(x[2]), kstNow_(), '최초 등록']]);
+  });
+  return sh;
+}
+function foiContentRows_(sh) {
+  var n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, FOI_CONTENT_HEADERS.length).getValues().map(function (v, i) {
+    return { row: i + 2, id: String(v[0]).trim(), title: String(v[1]), content: String(v[2]).replace(/\r\n?/g, '\n'),
+             updated: v[3] instanceof Date ? Utilities.formatDate(v[3], 'Asia/Seoul', 'yyyy-MM-dd HH:mm') : String(v[3]), by: String(v[4]) };
+  }).filter(function (r) { return r.id; });
+}
+function foiContentKnown_(id) { return FOI_CONTENT_SEED.some(function (x) { return x[0] === id; }); }
+
+/** 직원·관리자 공통: 유형별 기본 청구 내용 */
+function foiContents_(req) {
+  auth_(req);
+  var rows = withLock_(function () { return foiContentRows_(foiContentSheet_()); });
+  var items = {};
+  rows.forEach(function (r) {
+    if (!foiContentKnown_(r.id)) return;
+    items[r.id] = { title: r.title, content: r.content, updated: r.updated, by: r.by };
+  });
+  return { items: items };
+}
+
+/** 관리자만: 기본 청구 내용 수정(다음에 새로 작성하는 청구 건부터 적용) */
+function adminFoiContentSave_(req) {
+  var me = auth_(req, { admin: true });
+  var id = String(req.type || '').trim();
+  if (!foiContentKnown_(id)) throw appError_('알 수 없는 청구 유형이에요.');
+  var text = String(req.content === undefined || req.content === null ? '' : req.content).replace(/\r\n?/g, '\n').replace(/\t/g, ' ');
+  text = text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').replace(/^\n+|\s+$/g, '');
+  if (!text) throw appError_('기본 청구 내용을 입력해 주세요.');
+  if (text.length > FOI_CONTENT_MAX) throw appError_('기본 청구 내용은 ' + FOI_CONTENT_MAX + '자까지 입력할 수 있어요.');
+  if (/^\s*재해자\s/.test(text)) throw appError_("첫 줄 '재해자 [성명]([주민등록번호])의' 는 청구 건마다 자동으로 들어가요. 그 줄은 빼고 세부 청구 항목부터 입력해 주세요.");
+  if (/^[=+\-@]/.test(text)) throw appError_('기본 청구 내용은 = + - @ 기호로 시작할 수 없어요.');
+  if (/\d{6}\s*-\s*[1-8]\d{6}/.test(text)) throw appError_('기본 청구 내용에 주민등록번호를 넣을 수 없어요.');
+  return withLock_(function () {
+    var sh = foiContentSheet_(), row = foiContentRows_(sh).filter(function (r) { return r.id === id; })[0];
+    var title = FOI_CONTENT_SEED.filter(function (x) { return x[0] === id; })[0][1], now = kstNow_();
+    var values = [[id, title, text, now, me.id]];
+    var at = row ? row.row : sh.getLastRow() + 1;
+    sh.getRange(at, 1, 1, FOI_CONTENT_HEADERS.length).setNumberFormat('@').setValues(values);
+    return { type: id, title: title, content: text, updated: now, by: me.id };
+  });
+}
+
 // ===================== 시트 도우미 =====================
 
 function sheet_(name) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   if (name === SHEET_LOG) return ensureSheet_(ss, SHEET_LOG, LOG_HEADERS);   // 새 기록 시트는 처음 쓸 때 만듦
   if (name === SHEET_FAX) return ensureSheet_(ss, SHEET_FAX, FAX_HEADERS);
+  if (name === SHEET_FOI_RCP) return foiRcpSheet_();
+  if (name === SHEET_FOI_CONTENT) return foiContentSheet_();
   var sh = ss.getSheetByName(name);
   if (!sh) throw appError_('시트가 준비되지 않았어요. Apps Script 편집기에서 setup을 먼저 실행해 주세요.');
   return sh;

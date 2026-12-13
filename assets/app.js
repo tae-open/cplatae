@@ -3,14 +3,19 @@
   var $ = function(id){ return document.getElementById(id); };
   var api = TAEUI.api, esc = TAEUI.esc, when = TAEUI.fmtDateTime;
   var me = null, current = 'home';
-  var NEED_SERVER = '20261129';   // 이 화면이 기대하는 서버(Code.gs) 버전 이상
+  var NEED_SERVER = '20261214';   // 이 화면이 기대하는 서버(Code.gs) 버전 이상
 
   // ===== 화면 주소(#…) — 새로 고침하거나 주소로 바로 들어와도 같은 화면 =====
   var ROUTES = {
     home: { view: 'home', title: '홈' },
     records: { view: 'records', title: '발급 기록' },
     accounts: { view: 'users', title: '직원 계정 관리', admin: true },
-    'my-records': { alias: 'records' }, 'all-records': { alias: 'records' }   // 예전 주소
+    'foi-recipients': { view: 'foircp', title: '정보공개 청구 팩스 수신처 관리', admin: true },
+    'foi-contents': { view: 'foicon', title: '정보공개 청구 내용 관리', admin: true },
+    'my-records': { alias: 'records' }, 'all-records': { alias: 'records' },   // 예전 주소
+    // 예전 업무 주소 → 정보공개 청구시스템(이 유형들은 그 안의 청구 유형으로 옮김)
+    'average-wage': { alias: 'disclosure' }, 'hearing-loss': { alias: 'disclosure' },
+    musculoskeletal: { alias: 'disclosure' }, pneumoconiosis: { alias: 'disclosure' }
   };
   TaeWorkspaces.list.forEach(function(w){ ROUTES[w.route] = { view: w.ready ? w.view : 'preparing', title: w.title, ws: w }; });
   // 상단 업무 메뉴: '홈' 다음에 업무 목록 순서대로(업무를 추가하면 메뉴도 자동으로 생김)
@@ -40,7 +45,7 @@
   }
 
   TAEUI.onAuthLost = function(text){
-    me = null; if (TAEUI.clearIssue) TAEUI.clearIssue(); show('viewLogin'); msg('loginMsg', text || '다시 로그인해 주세요.');
+    me = null; if (TAEUI.clearIssue) TAEUI.clearIssue(); if (TAEUI.clearDisclosure) TAEUI.clearDisclosure(); show('viewLogin'); msg('loginMsg', text || '다시 로그인해 주세요.');
   };
 
   // ===== 로그인 =====
@@ -70,8 +75,8 @@
     var old = !user.serverVersion || user.serverVersion < NEED_SERVER;
     $('serverNotice').hidden = !old;
     $('serverNotice').innerHTML = old ? (user.role === '관리자'
-      ? '<strong>서버 프로그램(Apps Script)이 예전 버전이에요.</strong>이대로는 발급 기록에 위임자·수임자 이름이 남지 않아요. 구글 시트 → 확장 프로그램 → Apps Script에서 새 Code.gs로 바꾸고 <b>배포 → 배포 관리 → 연필 → 버전: 새 버전 → 배포</b>를 눌러 주세요.'
-      : '<strong>서버 프로그램이 예전 버전이에요.</strong>발급 기록에 위임자·수임자 이름이 남지 않을 수 있어요. 관리자에게 서버 업데이트를 요청해 주세요.') : '';
+      ? '<strong>서버 프로그램(Apps Script)이 예전 버전이에요.</strong>이대로는 정보공개 청구 팩스 수신처와 기본 청구 내용을 불러오거나 관리할 수 없어요. 구글 시트 → 확장 프로그램 → Apps Script에서 새 Code.gs로 바꾸고 <b>배포 → 배포 관리 → 연필 → 버전: 새 버전 → 배포</b>를 눌러 주세요.'
+      : '<strong>서버 프로그램이 예전 버전이에요.</strong>정보공개 청구 팩스 수신처와 기본 청구 내용을 불러올 수 없어요. 관리자에게 서버 업데이트를 요청해 주세요.') : '';
     show('viewApp');
     go(routeFromHash());   // 로그인하면 통합 업무시스템 메인 화면(주소에 다른 화면이 있으면 그 화면)
   }
@@ -108,6 +113,7 @@
     try { await api('logout'); } catch(e){}
     TAEUI.setSession(null); me = null;
     if (TAEUI.clearIssue) TAEUI.clearIssue();
+    if (TAEUI.clearDisclosure) TAEUI.clearDisclosure();   // 정보공개 청구 입력값·신분증도 지움
     history.replaceState(null, '', '#home');   // 다음 로그인은 메인 화면부터
     $('loginId').value = ''; msg('loginMsg', '');
     show('viewLogin');
@@ -125,10 +131,17 @@
       if (t.dataset.route === route) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
     });
     document.querySelectorAll('[data-view]').forEach(function(v){ v.hidden = v.dataset.view !== r.view; });
-    document.title = (route === 'home' ? '' : r.title + ' · ') + '노무법인 태(泰) 통합 업무시스템';
-    if (r.view === 'home') TaeWorkspaces.renderHome($('wsGrid'), function(w){ return w === 'insurance' && TAEUI.issueHasData && TAEUI.issueHasData(); });
+    document.title = '노무법인 태(泰) 통합 업무시스템' + (route === 'home' ? '' : ' · ' + r.title);   // 브라우저 탭·즐겨찾기 이름은 항상 통합 업무시스템부터
+    if (r.view === 'home') TaeWorkspaces.renderHome($('wsGrid'), function(w){
+      if (w === 'insurance') return !!(TAEUI.issueHasData && TAEUI.issueHasData());
+      if (w === 'disclosure') return !!(TAEUI.disclosureHasData && TAEUI.disclosureHasData());
+      return false;
+    });
     if (r.view === 'preparing') TaeWorkspaces.renderPreparing($('preparingBox'), r.ws);
     if (r.view === 'write' && TAEUI.issueHome) TAEUI.issueHome();   // 들어올 때마다 위임자·수임자 입력 화면(입력값은 유지)
+    if (r.view === 'disclosure' && TAEUI.disclosureOpen) TAEUI.disclosureOpen();   // 팩스 수신처 목록을 최신으로(입력값은 유지)
+    if (r.view === 'foircp' && window.TaeFoiRcpAdmin) TaeFoiRcpAdmin.open();
+    if (r.view === 'foicon' && window.TaeFoiConAdmin) TaeFoiConAdmin.open();
     if (r.view === 'records') TaeRecords.open(me);
     if (r.view === 'users') loadUsers();
     window.scrollTo(0, 0);

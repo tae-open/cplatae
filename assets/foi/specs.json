@@ -1,0 +1,753 @@
+{
+ "version": 1,
+ "page": [
+  595,
+  841
+ ],
+ "order": [
+  "fax_cover",
+  "claim",
+  "poa",
+  "foi_poa"
+ ],
+ "forms": {
+  "fax_cover": {
+   "file": "foi_fax_cover.pdf",
+   "title": "FAX 표지",
+   "sha256": "94eee0099284857a564e7f0d37471434117d70925a0104fc2b59a35d5fd7fcab",
+   "fields": {
+    "tel": {
+     "rect": [
+      89,
+      377.89,
+      506,
+      391.91
+     ],
+     "size": 14.03,
+     "baseline": 389.93,
+     "font": "sans",
+     "align": "center",
+     "center": 297.49
+    },
+    "sender_fax": {
+     "rect": [
+      89,
+      400.3,
+      506,
+      414.33
+     ],
+     "size": 14.03,
+     "baseline": 412.35,
+     "font": "sans",
+     "align": "center",
+     "center": 297.55
+    },
+    "to": {
+     "rect": [
+      205.93,
+      445.01,
+      505,
+      459.04
+     ],
+     "size": 14.03,
+     "baseline": 457.06,
+     "font": "serif",
+     "align": "left"
+    },
+    "to_fax": {
+     "rect": [
+      205.93,
+      467.43,
+      505,
+      481.46
+     ],
+     "size": 14.03,
+     "baseline": 479.48,
+     "font": "serif",
+     "align": "left"
+    },
+    "date": {
+     "rect": [
+      205.93,
+      489.84,
+      505,
+      503.87
+     ],
+     "size": 14.03,
+     "baseline": 501.89,
+     "font": "serif",
+     "align": "left"
+    },
+    "subject": {
+     "rect": [
+      205.93,
+      512.14,
+      505,
+      526.17
+     ],
+     "size": 14.03,
+     "baseline": 524.19,
+     "font": "serif",
+     "align": "left"
+    },
+    "contact": {
+     "rect": [
+      89,
+      660.42,
+      506,
+      674.45
+     ],
+     "size": 14.03,
+     "baseline": 672.47,
+     "font": "serif",
+     "align": "center",
+     "center": 297.5
+    }
+   },
+   "checks": {},
+   "seals": {}
+  },
+  "claim": {
+   "file": "foi_claim.pdf",
+   "title": "정보공개 청구서",
+   "sha256": "4d40c9a4cd612b704193b1ac9e41f544aa00f366b6825ff7b86b646c8485b105",
+   "fields": {
+    "applicant_name": {
+     "rect": [
+      123.0,
+      110.25,
+      366,
+      120.21
+     ],
+     "size": 9.96,
+     "baseline": 118.8,
+     "font": "sans",
+     "align": "left"
+    },
+    "applicant_rrn": {
+     "rect": [
+      372.0,
+      110.45,
+      533,
+      120.17
+     ],
+     "size": 9.72,
+     "baseline": 118.8,
+     "font": "sans",
+     "align": "left"
+    },
+    "applicant_address": {
+     "rect": [
+      123.0,
+      137.13,
+      366,
+      160.05
+     ],
+     "size": 9.96,
+     "baseline": 145.68,
+     "font": "sans",
+     "align": "left",
+     "maxLines": 2,
+     "pitch": 12.96
+    },
+    "applicant_phone": {
+     "rect": [
+      163.56,
+      164.09,
+      245,
+      173.81
+     ],
+     "size": 9.72,
+     "baseline": 172.44,
+     "font": "sans",
+     "align": "left",
+     "minSize": 6
+    },
+    "applicant_fax": {
+     "rect": [
+      287.28,
+      164.09,
+      366,
+      173.81
+     ],
+     "size": 9.72,
+     "baseline": 172.44,
+     "font": "sans",
+     "align": "left",
+     "minSize": 6
+    },
+    "applicant_email": {
+     "rect": [
+      430.44,
+      164.19,
+      534,
+      173.8
+     ],
+     "size": 9.61,
+     "baseline": 172.44,
+     "font": "sans",
+     "align": "left",
+     "minSize": 5.5
+    },
+    "content": {
+     "rect": [
+      122,
+      178,
+      534,
+      344.97
+     ],
+     "head": {
+      "x": 127.08,
+      "baseline": 190.08,
+      "size": 10.0
+     },
+     "body": {
+      "x": 123.0,
+      "baseline": 213.0,
+      "size": 11.0,
+      "pitch": 16.52
+     },
+     "tail": {
+      "x": 123.0,
+      "gap": 26.64,
+      "size": 10.0
+     },
+     "font": "sans"
+    },
+    "open_etc": {
+     "rect": [
+      470.52,
+      348.53,
+      504.56,
+      358.25
+     ],
+     "size": 9.72,
+     "baseline": 356.88,
+     "font": "sans",
+     "align": "center",
+     "minSize": 5
+    },
+    "receive_etc": {
+     "rect": [
+      470.52,
+      367.25,
+      504.56,
+      376.97
+     ],
+     "size": 9.72,
+     "baseline": 375.6,
+     "font": "sans",
+     "align": "center",
+     "minSize": 5
+    },
+    "fee_reason": {
+     "rect": [
+      175.56,
+      399.17,
+      533,
+      408.89
+     ],
+     "size": 9.72,
+     "baseline": 407.52,
+     "font": "sans",
+     "align": "left"
+    },
+    "date_y": {
+     "rect": [
+      393.24,
+      501.64,
+      432.65,
+      510.4
+     ],
+     "size": 8.76,
+     "baseline": 509.16,
+     "font": "sans",
+     "align": "right"
+    },
+    "date_m": {
+     "rect": [
+      444.97,
+      501.64,
+      482.45,
+      510.4
+     ],
+     "size": 8.76,
+     "baseline": 509.16,
+     "font": "sans",
+     "align": "right"
+    },
+    "date_d": {
+     "rect": [
+      494.77,
+      501.64,
+      519.53,
+      510.4
+     ],
+     "size": 8.76,
+     "baseline": 509.16,
+     "font": "sans",
+     "align": "right"
+    },
+    "sign_name": {
+     "rect": [
+      413.64,
+      531.04,
+      478,
+      539.8
+     ],
+     "size": 8.76,
+     "baseline": 538.56,
+     "font": "sans",
+     "align": "left",
+     "spaced": true
+    },
+    "head": {
+     "rect": [
+      62.28,
+      560.15,
+      533,
+      572.88
+     ],
+     "size": 12.72,
+     "baseline": 571.08,
+     "font": "sans",
+     "align": "left",
+     "minSize": 8,
+     "suffix": {
+      "text": "귀하",
+      "size": 9.72,
+      "gap": 5.03
+     }
+    }
+   },
+   "checks": {
+    "open": [
+     {
+      "label": "열람ㆍ시청",
+      "center": [
+       132.15,
+       353.38
+      ],
+      "size": 9.72
+     },
+     {
+      "label": "사본ㆍ출력물",
+      "center": [
+       203.91,
+       353.38
+      ],
+      "size": 9.72
+     },
+     {
+      "label": "전자파일",
+      "center": [
+       287.79,
+       353.38
+      ],
+      "size": 9.72
+     },
+     {
+      "label": "복제ㆍ인화물",
+      "center": [
+       354.75,
+       353.38
+      ],
+      "size": 9.72
+     },
+     {
+      "label": "기타",
+      "center": [
+       439.11,
+       353.38
+      ],
+      "size": 9.72
+     }
+    ],
+    "receive": [
+     {
+      "label": "직접 방문",
+      "center": [
+       132.15,
+       372.1
+      ],
+      "size": 9.72
+     },
+     {
+      "label": "우편",
+      "center": [
+       203.91,
+       372.1
+      ],
+      "size": 9.72
+     },
+     {
+      "label": "팩스 전송",
+      "center": [
+       285.51,
+       372.1
+      ],
+      "size": 9.72
+     },
+     {
+      "label": "전자우편",
+      "center": [
+       357.03,
+       372.1
+      ],
+      "size": 9.72
+     },
+     {
+      "label": "기타",
+      "center": [
+       439.11,
+       372.1
+      ],
+      "size": 9.72
+     }
+    ],
+    "fee": [
+     {
+      "label": "감면 대상임",
+      "center": [
+       132.15,
+       390.22
+      ],
+      "size": 9.72
+     },
+     {
+      "label": "감면 대상 아님",
+      "center": [
+       285.51,
+       390.22
+      ],
+      "size": 9.72
+     }
+    ]
+   },
+   "seals": {
+    "agent_seal": {
+     "signer": "delegatee",
+     "center": [
+      519.69,
+      538.59
+     ],
+     "size": 40.82,
+     "mark": [
+      483.36,
+      540.02,
+      532.04,
+      547.82
+     ]
+    }
+   }
+  },
+  "poa": {
+   "file": "foi_poa.pdf",
+   "title": "위임장",
+   "sha256": "c98e30709408110455b013be68390cbe3711a99dc035ebb0ada490328a12f3e7",
+   "fields": {
+    "date_y": {
+     "rect": [
+      64.53,
+      618.81,
+      371.61,
+      631.75
+     ],
+     "size": 12.95,
+     "baseline": 629.55,
+     "font": "serif",
+     "align": "right",
+     "bold": true
+    },
+    "date_m": {
+     "rect": [
+      384.24,
+      618.81,
+      430.85,
+      631.75
+     ],
+     "size": 12.95,
+     "baseline": 629.55,
+     "font": "serif",
+     "align": "right",
+     "bold": true
+    },
+    "date_d": {
+     "rect": [
+      443.49,
+      618.81,
+      476.55,
+      631.75
+     ],
+     "size": 12.95,
+     "baseline": 629.55,
+     "font": "serif",
+     "align": "right",
+     "bold": true
+    },
+    "dg_name": {
+     "rect": [
+      191.66,
+      681.14,
+      355,
+      694.08
+     ],
+     "size": 12.95,
+     "baseline": 691.88,
+     "font": "serif",
+     "align": "left",
+     "bold": true,
+     "spaced": true
+    },
+    "dg_rrn": {
+     "rect": [
+      190.94,
+      701.88,
+      520,
+      714.82
+     ],
+     "size": 12.95,
+     "baseline": 712.62,
+     "font": "serif",
+     "align": "left",
+     "bold": true,
+     "minSize": 8
+    },
+    "dg_address": {
+     "rect": [
+      191.66,
+      722.61,
+      522,
+      735.56
+     ],
+     "size": 12.95,
+     "baseline": 733.36,
+     "font": "serif",
+     "align": "left",
+     "bold": true,
+     "minSize": 7
+    },
+    "dg_phone": {
+     "rect": [
+      191.3,
+      743.47,
+      520,
+      756.42
+     ],
+     "size": 12.95,
+     "baseline": 754.22,
+     "font": "serif",
+     "align": "left",
+     "bold": true,
+     "minSize": 8
+    }
+   },
+   "checks": {},
+   "seals": {
+    "client_seal": {
+     "signer": "delegator",
+     "center": [
+      367.92,
+      688.24
+     ],
+     "size": 40.82,
+     "mark": [
+      358.97,
+      682.73,
+      376.77,
+      693.76
+     ]
+    }
+   }
+  },
+  "foi_poa": {
+   "file": "foi_disclosure_poa.pdf",
+   "title": "정보공개 위임장",
+   "sha256": "bd36ff83266af097bf8f9414c6f0ba6c753101227f615901ee95be2b762d3fec",
+   "fields": {
+    "dg_name": {
+     "rect": [
+      124.2,
+      121.75,
+      350,
+      130.75
+     ],
+     "size": 9.0,
+     "baseline": 129.48,
+     "font": "sans",
+     "align": "left",
+     "minSize": 5.5
+    },
+    "dg_rrn": {
+     "rect": [
+      353.76,
+      121.75,
+      533,
+      130.75
+     ],
+     "size": 9.0,
+     "baseline": 129.48,
+     "font": "sans",
+     "align": "left",
+     "minSize": 5.5
+    },
+    "dg_address": {
+     "rect": [
+      124.2,
+      155.59,
+      533,
+      164.59
+     ],
+     "size": 9.0,
+     "baseline": 163.32,
+     "font": "sans",
+     "align": "left",
+     "minSize": 5.5
+    },
+    "de_name": {
+     "rect": [
+      124.2,
+      193.27,
+      350,
+      202.27
+     ],
+     "size": 9.0,
+     "baseline": 201.0,
+     "font": "sans",
+     "align": "left",
+     "minSize": 5.5
+    },
+    "de_rrn": {
+     "rect": [
+      353.76,
+      193.27,
+      533,
+      202.27
+     ],
+     "size": 9.0,
+     "baseline": 201.0,
+     "font": "sans",
+     "align": "left",
+     "minSize": 5.5
+    },
+    "de_address": {
+     "rect": [
+      124.2,
+      227.11,
+      533,
+      236.11
+     ],
+     "size": 9.0,
+     "baseline": 234.84,
+     "font": "sans",
+     "align": "left",
+     "minSize": 5.5
+    },
+    "relation": {
+     "rect": [
+      124.2,
+      260.95,
+      533,
+      269.95
+     ],
+     "size": 9.0,
+     "baseline": 268.68,
+     "font": "sans",
+     "align": "left",
+     "minSize": 6
+    },
+    "content": {
+     "rect": [
+      123,
+      280,
+      534,
+      453.73
+     ],
+     "head": {
+      "x": 128.28,
+      "baseline": 292.44,
+      "size": 10.0
+     },
+     "body": {
+      "x": 124.2,
+      "baseline": 315.24,
+      "size": 11.0,
+      "pitch": 16.52
+     },
+     "tail": {
+      "x": 124.2,
+      "gap": 26.76,
+      "size": 10.0
+     },
+     "font": "sans"
+    },
+    "date_y": {
+     "rect": [
+      314.76,
+      535.21,
+      342.72,
+      547.21
+     ],
+     "size": 12.0,
+     "baseline": 545.52,
+     "font": "sans",
+     "align": "right"
+    },
+    "date_m": {
+     "rect": [
+      354.72,
+      535.21,
+      422.68,
+      547.21
+     ],
+     "size": 12.0,
+     "baseline": 545.52,
+     "font": "sans",
+     "align": "right"
+    },
+    "date_d": {
+     "rect": [
+      434.76,
+      535.21,
+      495.72,
+      547.21
+     ],
+     "size": 12.0,
+     "baseline": 545.52,
+     "font": "sans",
+     "align": "right"
+    },
+    "dg_sign_name": {
+     "rect": [
+      321.0,
+      579.61,
+      445,
+      591.61
+     ],
+     "size": 12.0,
+     "baseline": 589.92,
+     "font": "sans",
+     "align": "left",
+     "spaced": true
+    }
+   },
+   "checks": {},
+   "seals": {
+    "client_seal": {
+     "signer": "delegator",
+     "center": [
+      495.69,
+      586.69
+     ],
+     "size": 40.82,
+     "mark": [
+      447.0,
+      582.19,
+      507.73,
+      591.19
+     ]
+    }
+   }
+  }
+ }
+}

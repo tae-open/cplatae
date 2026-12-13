@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="20261129-1">
+<meta name="app-version" content="20261214-2">
 <title>노무법인 태(泰) 통합 업무시스템</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=20261129-1">
+<link rel="stylesheet" href="assets/style.css?v=20261214-2">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
-<script src="config.js?v=20261129-1" charset="utf-8"></script>
-<script src="assets/common.js?v=20261129-1" charset="utf-8"></script>
+<script src="config.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/common.js?v=20261214-2" charset="utf-8"></script>
 </head>
 <body>
 
@@ -23,7 +23,7 @@
   <form class="sheet" id="loginForm" novalidate>
     <picture class="logo logo-lg"><source srcset="assets/logo-white.png" media="(prefers-color-scheme: dark)"><img src="assets/logo.png" alt="노무법인 태(泰)" data-office-alt></picture>
     <h1>직원 로그인</h1>
-    <p class="lead">4대보험 청구 시스템입니다. 직원 공용 아이디 또는 관리자 아이디로 로그인하세요.</p>
+    <p class="lead">노무법인 태(泰) 통합 업무시스템입니다. 직원 공용 아이디 또는 관리자 아이디로 로그인하세요.</p>
     <div class="field"><label for="loginId">아이디</label><input id="loginId" type="text" autocomplete="username" autocapitalize="off" spellcheck="false"></div>
     <div class="field"><label for="loginPw">비밀번호</label><input id="loginPw" type="password" autocomplete="current-password"></div>
     <button class="btn" id="loginBtn" type="submit">로그인</button>
@@ -53,11 +53,13 @@
       <a class="brand" href="#home" title="통합 업무시스템 메인 화면으로"><img class="brand-logo" src="assets/logo-white.png" alt="노무법인 태(泰)" data-office-alt> <span>통합 업무시스템</span></a>
       <nav class="tabs" aria-label="업무 메뉴">
         <a class="tab" href="#home" data-route="home">홈</a>
-        <!-- 업무 메뉴(4대보험 청구 · 평균임금 · 난청 · 근골격계 · 진폐)는 assets/workspaces.js 목록으로 자동 생성 -->
+        <!-- 업무 메뉴(4대보험 청구 · 정보공개 청구)는 assets/workspaces.js 목록으로 자동 생성 -->
         <span class="ws-nav" id="wsNav"></span>
         <a class="tab" href="#records" data-route="records">발급 기록</a>
         <span class="nav-sep admin-only" aria-hidden="true" hidden></span>
         <a class="tab admin-only" href="#accounts" data-route="accounts" hidden>직원 계정 관리</a>
+        <a class="tab admin-only" href="#foi-recipients" data-route="foi-recipients" hidden title="정보공개 청구 팩스 수신처 관리">팩스 수신처</a>
+        <a class="tab admin-only" href="#foi-contents" data-route="foi-contents" hidden title="정보공개 청구 내용 관리">청구 내용</a>
       </nav>
       <div class="who">
         <span class="who-name"><b id="whoName"></b> <span id="whoRole"></span></span>
@@ -152,6 +154,100 @@
       </section>
     </section>
 
+    <!-- 정보공개 청구시스템 (assets/disclosure.js · 유형·기본값은 assets/disclosure-config.js) -->
+    <section data-view="disclosure" hidden>
+      <form id="foiForm" class="issue" novalidate autocomplete="off">
+        <div class="page-head">
+          <h1>정보공개 청구 <span class="step">기본정보 · 청구 유형 · 청구 내용 · PDF 만들기</span></h1>
+        </div>
+        <div class="status bad" id="foiMsg" role="alert" hidden></div>
+
+        <section class="card">
+          <h2><span class="badge">1</span>위임자 정보</h2>
+          <div class="person-grid">
+            <div class="grid">
+              <div class="field"><label for="foDgName">위임자 성명 <em>*</em></label><input id="foDgName" type="text" maxlength="20" required></div>
+              <div class="field"><label for="foDgPhone">위임자 휴대폰 번호</label><input id="foDgPhone" type="tel" inputmode="numeric" maxlength="20" placeholder="010-0000-0000"></div>
+              <div class="field"><label for="foDgRrn">위임자 주민등록번호</label>
+                <input id="foDgRrn" type="text" inputmode="numeric" maxlength="14" placeholder="000000-0000000" autocomplete="off" spellcheck="false"></div>
+              <div class="field wide"><label for="foDgAddr">위임자 주소</label><input id="foDgAddr" type="text" maxlength="120" placeholder="도로명 주소와 상세 주소 (예: 서울특별시 종로구 세종대로 209)"></div>
+            </div>
+            <div class="idzone" data-role="delegator" tabindex="0" role="button" aria-label="위임자 신분증 올리기"></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2><span class="badge">2</span>수임자 정보</h2>
+          <div class="person-grid">
+            <div class="grid">
+              <div class="field"><label for="foDeName">수임자 성명 <em>*</em></label><input id="foDeName" type="text" maxlength="20" required></div>
+              <div class="field"><label for="foDePhone">수임자 휴대폰 번호</label><input id="foDePhone" type="tel" inputmode="numeric" maxlength="20" placeholder="010-0000-0000"></div>
+              <div class="field"><label for="foDeRrn">수임자 주민등록번호</label>
+                <input id="foDeRrn" type="text" inputmode="numeric" maxlength="14" placeholder="000000-0000000" autocomplete="off" spellcheck="false"></div>
+              <div class="field"><label for="foDeEmail">수임자 이메일<span class="hint">선택</span></label>
+                <input id="foDeEmail" type="email" inputmode="email" maxlength="100" placeholder="name@example.com" autocapitalize="off" spellcheck="false" aria-describedby="foDeEmailErr">
+                <p class="field-err" id="foDeEmailErr" aria-live="polite"></p></div>
+              <div class="field wide"><label for="foDeAddr">수임자 주소</label><input id="foDeAddr" type="text" maxlength="120" value="강원특별자치도 동해시 감추6길 6, 5층(노무법인 태)" data-default="강원특별자치도 동해시 감추6길 6, 5층(노무법인 태)"></div>
+              <div class="field"><label for="foDeFax">수임자 팩스번호<span class="hint">발신</span></label>
+                <input id="foDeFax" type="tel" inputmode="numeric" maxlength="20" value="070-7966-5797" data-default="070-7966-5797" aria-describedby="foDeFaxHint">
+                <p class="hint-line" id="foDeFaxHint">청구서·FAX 표지에 적는 노무법인 발신 팩스예요. 받는 기관의 팩스번호는 4번에서 고른 수신처의 번호를 써요.</p></div>
+            </div>
+            <div class="idzone" data-role="delegatee" tabindex="0" role="button" aria-label="수임자 신분증 올리기"></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2><span class="badge">3</span>정보공개 청구 유형 <span class="hint">여러 개 선택할 수 있어요</span></h2>
+          <ul class="foi-types" id="foiTypes" aria-label="정보공개 청구 유형"></ul>
+        </section>
+
+        <section class="card">
+          <h2><span class="badge">4</span>유형별 세부 청구 내용 · 팩스 수신처</h2>
+          <div id="foiDetails"></div>
+        </section>
+
+        <section class="card">
+          <h2><span class="badge">5</span>청구서 작성 정보</h2>
+          <div class="grid foi-opts">
+            <div class="field"><label for="foiDate">작성일 <em>*</em></label><input id="foiDate" type="date" required></div>
+            <div class="field"><label for="foiRelation">위임인과의 관계</label><input id="foiRelation" type="text" maxlength="30" value="임의대리인(공인노무사)" data-default="임의대리인(공인노무사)"></div>
+            <fieldset class="field wide foi-choice"><legend>공개 방법</legend><div class="choice-row" id="foiOpen"></div>
+              <input id="foiOpenEtc" type="text" maxlength="12" placeholder="기타 내용" aria-label="공개 방법 기타 내용" hidden></fieldset>
+            <fieldset class="field wide foi-choice"><legend>수령 방법</legend><div class="choice-row" id="foiReceive"></div>
+              <input id="foiReceiveEtc" type="text" maxlength="12" placeholder="기타 내용" aria-label="수령 방법 기타 내용" hidden></fieldset>
+            <fieldset class="field foi-choice"><legend>수수료</legend><div class="choice-row" id="foiFee"></div></fieldset>
+            <div class="field"><label for="foiFeeReason">감면 사유</label><input id="foiFeeReason" type="text" maxlength="40" value="권리구제" data-default="권리구제"></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2><span class="badge">6</span>막도장 <span class="hint">자동 — 성명으로 만들어 PDF에 바로 날인해요</span></h2>
+          <div class="stamp-grid">
+            <div class="stamp-box"><div class="stamp-img" id="foiStampDe"></div><div><strong>수임자 막도장</strong><p class="muted">2. 정보공개 청구서 · 청구인 (서명 또는 인)</p></div></div>
+            <div class="stamp-box"><div class="stamp-img" id="foiStampDg"></div><div><strong>위임자 막도장</strong><p class="muted">3. 위임장 (인) · 4. 정보공개 위임장 위임인 (서명 또는 인)</p></div></div>
+          </div>
+          <p class="muted seal-help">4대보험 청구와 같은 막도장이에요. 성명을 고치면 도장도 바로 바뀌어요. FAX 표지와 접수기관 칸에는 날인하지 않아요.</p>
+        </section>
+
+        <p class="privacy">신분증을 올리면 성명·주민등록번호·주소를 읽어 칸을 채워요(색이 칠해진 칸 — 꼭 확인해 주세요). 입력한 정보와 신분증 이미지는 이 브라우저 안에서만 처리되고 서버로 보내지 않아요. 30분이 지나거나 로그아웃하면 지워집니다.
+          <span class="muted">4대보험 청구에 입력한 내용과는 따로 보관돼요.</span></p>
+        <p class="foi-idstate" id="foiIdState" aria-live="polite"></p>
+        <div class="actions foi-actions"><button type="submit" class="btn wide-btn" id="foiCheck">청구서 PDF 만들기</button>
+          <button type="button" class="ghost danger" id="foiReset">새로 작성</button></div>
+        <p class="expire" id="foiExpire"></p>
+
+        <section class="card" id="foiPlan" hidden>
+          <h2><span class="badge">✓</span>만든 청구서</h2>
+          <div class="status ok" id="foiResultMsg" role="status" hidden></div>
+          <div id="foiPlanBody"></div>
+          <div class="foi-preview" id="foiPreviewWrap" hidden>
+            <div class="foi-preview-head"><h3 id="foiPreviewTitle">미리보기</h3><button type="button" class="ghost" id="foiPreviewClose">미리보기 닫기</button></div>
+            <div class="preview-pages" id="foiPreview"></div>
+          </div>
+        </section>
+      </form>
+    </section>
+
     <section data-view="records" hidden>
       <div class="panel records">
         <div class="panel-head"><div><h2>발급 기록</h2><p id="recDesc">PDF 다운로드와 팩스 보내기 기록이에요. 시트에 쌓인 모든 기록에서 찾아요(최근 것이 맨 위, 한국 시간). 주민등록번호는 기록하지 않아요.</p></div>
@@ -202,17 +298,85 @@
       </div>
     </section>
 
+    <section data-view="foicon" hidden>
+      <div class="panel">
+        <div class="panel-head"><div><h2>정보공개 청구 내용 관리</h2>
+          <p>유형별 <b>기본 청구 내용</b>이에요(구글 시트 '정보공개_청구내용'). 직원이 청구 유형을 고르면 이 내용이 자동으로 들어가고, 직원은 그 청구 건에서만 고칠 수 있어요.
+          여기서 바꾸면 <b>다음에 새로 작성하는 청구 건부터</b> 적용돼요. 첫 줄 <b>재해자 [위임자 성명]([주민등록번호])의</b> 는 청구 건마다 자동으로 들어가니 넣지 마세요.</p></div>
+          <button class="ghost" type="button" id="fcReload">새로 고침</button></div>
+        <div class="status bad" id="fcMsg" role="alert" hidden></div>
+        <div class="notice" id="fcOk" role="status" hidden></div>
+        <div id="fcList" class="fc-list"></div>
+      </div>
+    </section>
+
+    <section data-view="foircp" hidden>
+      <div class="panel">
+        <div class="panel-head"><div><h2>정보공개 청구 팩스 수신처 관리</h2>
+          <p>정보공개 청구서를 받는 근로복지공단 부서와 팩스번호예요(구글 시트 '정보공개_팩스수신처'). 직원 화면에는 <b>검증완료이면서 사용 중</b>인 수신처만 보여요.
+          일반산재 및 근골격계·평균임금은 <b>재활보상부</b>, 난청은 <b>소음성난청전담TF</b>, 진폐는 <b>진폐보상부</b> 수신처를 고를 수 있어요.</p></div>
+          <button class="ghost" type="button" id="frReload">새로 고침</button></div>
+        <div class="notice" id="frUnverified" hidden></div>
+        <div class="fr-tools">
+          <div class="field"><label for="frQ">검색</label><input id="frQ" type="search" placeholder="기관명·지역본부·담당부서·팩스번호" autocomplete="off"></div>
+          <div class="field"><label for="frCat">부서 분류</label><select id="frCat"></select></div>
+          <div class="field"><label for="frState">상태</label><select id="frState"><option value="">전체</option><option value="usable">직원에게 보임</option><option value="unverified">미검증</option><option value="off">사용 중지</option></select></div>
+        </div>
+        <div class="acts fr-acts">
+          <button class="btn sm" type="button" id="frNew">+ 수신처 등록</button>
+          <button class="ghost" type="button" id="frPick">엑셀 일괄 등록</button><input type="file" id="frFile" accept=".xlsx,.xls,.csv,text/csv" hidden>
+          <button class="ghost" type="button" id="frExport">엑셀 다운로드</button>
+          <button class="ghost" type="button" id="frTemplate">빈 양식 받기</button>
+          <button class="ghost" type="button" id="frCandidates" title="난청 6곳·진폐 2곳 — 공식 확인 전 번호라 미검증으로 들어가요">사전 조사 후보 불러오기</button>
+        </div>
+        <div class="status bad" id="frMsg" role="alert" hidden></div>
+        <div class="notice" id="frOk" role="status" hidden></div>
+        <form class="fr-form" id="frForm" novalidate autocomplete="off" hidden>
+          <h3 id="frFormTitle">수신처 등록</h3>
+          <div class="fr-grid">
+            <div class="field"><label for="frId">수신처 고유 ID<span class="hint">비우면 자동</span></label><input id="frId" type="text" maxlength="30" placeholder="예: RH-0001" spellcheck="false"></div>
+            <div class="field"><label for="frCatSel">부서 분류 <em>*</em></label><select id="frCatSel"></select></div>
+            <div class="field"><label for="frRegion">지역본부</label><input id="frRegion" type="text" maxlength="30" placeholder="예: 대구지역본부" list="frRegionList"></div>
+            <div class="field"><label for="frOrg">기관명(지사명) <em>*</em></label><input id="frOrg" type="text" maxlength="40" placeholder="예: 안동지사"></div>
+            <div class="field"><label for="frDept">담당부서 <em>*</em></label><input id="frDept" type="text" maxlength="30" placeholder="예: 재활보상부" list="frDeptList"></div>
+            <div class="field"><label for="frFax">팩스번호 <em>*</em></label><input id="frFax" type="tel" inputmode="numeric" maxlength="14" placeholder="0505-000-0000"></div>
+            <div class="field wide"><label for="frHead">제출기관장 명칭 <em>*</em><span class="hint">청구서 하단 '○○○ 귀하'</span></label><input id="frHead" type="text" maxlength="50" placeholder="예: 근로복지공단 안동지사장"></div>
+            <div class="field wide"><label for="frSource">출처</label><input id="frSource" type="text" maxlength="120" placeholder="예: 근로복지공단 누리집 기관안내(2026-12) / 지사 전화 확인"></div>
+            <div class="field"><label for="frChecked">최종 확인일</label><input id="frChecked" type="date"></div>
+            <div class="field"><label for="frVerified">검증 여부</label><select id="frVerified"><option>미검증</option><option>검증완료</option></select></div>
+            <div class="field"><label for="frActive">사용 여부</label><select id="frActive"><option>사용</option><option>중지</option></select></div>
+          </div>
+          <datalist id="frDeptList"><option>재활보상부</option><option>재활보상1부</option><option>재활보상2부</option><option>소음성난청전담TF</option><option>진폐보상부</option></datalist>
+          <datalist id="frRegionList"><option>서울지역본부</option><option>부산지역본부</option><option>대구지역본부</option><option>경인지역본부</option><option>광주지역본부</option><option>대전지역본부</option><option>강원지역본부</option></datalist>
+          <p class="muted fr-form-help">근로복지공단 공식 자료로 확인한 번호만 [검증완료]로 두세요. 검증완료에는 출처와 최종 확인일이 꼭 필요해요. 같은 기관·담당부서·팩스번호는 두 번 등록할 수 없어요.</p>
+          <div class="status bad" id="frFormMsg" role="alert" hidden></div>
+          <div class="acts"><button class="btn sm" type="submit" id="frSave">저장</button><button class="ghost" type="button" id="frCancel">취소</button></div>
+        </form>
+        <div class="fr-import" id="frImport" hidden></div>
+        <p class="muted fr-count" id="frCount"></p>
+        <div class="table-wrap"><table class="fr-table"><thead><tr><th>ID</th><th>기관명 · 지역본부</th><th>담당부서 · 분류</th><th>팩스번호</th><th>제출기관장</th><th>출처 · 확인일</th><th>검증 · 사용</th><th>관리</th></tr></thead>
+          <tbody id="frBody"></tbody></table></div>
+      </div>
+    </section>
+
   </main>
 </div>
 
-<p class="app-version" id="appVersion">버전 20261129-1</p>
+<p class="app-version" id="appVersion">버전 20261214-2</p>
 
-<script src="assets/workspaces.js?v=20261129-1" charset="utf-8"></script>
-<script src="assets/forms.js?v=20261129-1" charset="utf-8"></script>
-<script src="assets/nps.js?v=20261129-1" charset="utf-8"></script>
-<script src="assets/ocr.js?v=20261129-1" charset="utf-8"></script>
-<script src="assets/issue.js?v=20261129-1" charset="utf-8"></script>
-<script src="assets/records.js?v=20261129-1" charset="utf-8"></script>
-<script src="assets/app.js?v=20261129-1" charset="utf-8"></script>
+<script src="assets/workspaces.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/forms.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/nps.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/ocr.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/issue.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/disclosure-config.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/foi-forms.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/foi-recipients.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/foi-jurisdiction.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/disclosure.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/foi-rcp-admin.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/foi-content-admin.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/records.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/app.js?v=20261214-2" charset="utf-8"></script>
 </body>
 </html>

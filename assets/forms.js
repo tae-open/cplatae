@@ -375,6 +375,6 @@
              source: file };   // source: 글자 읽기용 원본(메모리에만, PDF 에는 정리된 bytes 를 씀)
   }
 
-  window.TaeForms = { _specs: function(){ return assets && assets.specs; }, loadAssets: loadAssets, buildAll: buildAll, cleanImage: cleanImage, sha256Hex: sha256Hex,
+  window.TaeForms = { makeStamp: makeStamp, _specs: function(){ return assets && assets.specs; }, loadAssets: loadAssets, buildAll: buildAll, cleanImage: cleanImage, sha256Hex: sha256Hex,
                       birth: birth, _internals: { textLength: textLength, fit: fit, wrap: wrap, planSeal: planSeal } };
 })();
