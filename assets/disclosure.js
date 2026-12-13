@@ -335,10 +335,11 @@
     var x = RCP.byId(id);
     var del = '<button type="button" class="ghost danger sm" data-rcp-del="' + esc(key) + '" data-id="' + esc(id) + '">빼기</button>';
     if (!x || x.category !== catOf(key)) {
-      return '<li class="rcp-card bad"><p>선택했던 수신처(' + esc(id) + ')를 지금은 쓸 수 없어요. 관리자가 사용 중지·삭제했거나 미검증으로 바꿨을 수 있어요. 빼고 다시 골라 주세요.</p>' + del + '</li>';
+      return '<li class="rcp-card bad"><p>선택했던 수신처(' + esc(id) + ')를 지금은 쓸 수 없어요. 관리자가 사용 중지했거나 삭제했을 수 있어요. 빼고 다시 골라 주세요.</p>' + del + '</li>';
     }
     var f = function(k, v){ return '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>'; };
-    return '<li class="rcp-card" data-id="' + esc(id) + '"><dl>' + f('수신기관', RCP.fullName(x)) + f('담당부서', x.dept) + f('수신 팩스번호', x.faxText) + f('제출기관장 명칭', x.head) + '</dl>' + del + '</li>';
+    var warn = x.verified ? '' : '<p class="rcp-unv"><span class="pill warn">미검증</span> 서류 작성은 되지만, 실제 팩스 발송은 관리자가 수신번호와 정보공개 접수 용도를 확인(검증완료)한 뒤에 할 수 있어요.</p>';
+    return '<li class="rcp-card' + (x.verified ? '' : ' unv') + '" data-id="' + esc(id) + '"><div class="rcp-body"><dl>' + f('수신기관', RCP.fullName(x)) + f('담당부서', x.dept) + f('수신 팩스번호', x.faxText) + f('제출기관장 명칭', x.head) + '</dl>' + warn + '</div>' + del + '</li>';
   }
   function jurisdictionHtml(key){
     if (!JUR || key !== 'pneumoconiosis') return '';
@@ -362,7 +363,7 @@
     var status;
     if (rcpState.error) status = '<p class="rcp-status bad">' + esc(rcpState.error) + ' <button type="button" class="ghost sm" data-rcp-reload>다시 불러오기</button></p>';
     else if (!rcpState.loaded) status = '<p class="rcp-status">수신처 목록을 불러오는 중…</p>';
-    else if (!all.length) status = '<p class="rcp-status bad">등록·검증된 ' + esc(t.category) + ' 수신처가 아직 없어요. 관리자가 [팩스 수신처 관리]에서 확인하고 사용으로 바꾸면 여기에 나와요. <button type="button" class="ghost sm" data-rcp-reload>목록 새로 고침</button></p>';
+    else if (!all.length) status = '<p class="rcp-status bad">사용 중인 ' + esc(t.category) + ' 수신처가 아직 없어요. 관리자가 [팩스 수신처 관리]에서 등록하고 사용으로 두면 여기에 나와요. <button type="button" class="ghost sm" data-rcp-reload>목록 새로 고침</button></p>';
     else status = '<p class="rcp-status muted">' + esc(t.category) + ' 수신처 ' + all.length + '곳 중에서 골라요. 수신처마다 FAX 표지·청구서를 따로 만들고, 표지의 팩스번호가 그대로 발송 번호가 돼요. <button type="button" class="ghost sm" data-rcp-reload>목록 새로 고침</button></p>';
     var canPick = rcpState.loaded && all.length && rq.recipients.length < MAX_RCP;
     var qid = 'foiRcpQ-' + key, lid = 'foiRcpList-' + key;
@@ -387,7 +388,7 @@
     var ul = $('foiRcpList-' + key);
     ul.innerHTML = shown.length ? shown.map(function(x, i){
       return '<li role="option" id="foiRcpOpt-' + esc(key) + '-' + i + '" data-i="' + i + '" aria-selected="' + (i === 0) + '"' + (i === 0 ? ' class="active"' : '') + '>' +
-        '<span class="opt-main">' + esc(RCP.fullName(x)) + ' ' + esc(x.dept) + '</span><span class="opt-sep"> | </span><span class="opt-fax">' + esc(x.faxText) + '</span>' +
+        '<span class="opt-main">' + esc(RCP.fullName(x)) + ' ' + esc(x.dept) + '</span><span class="opt-sep"> | </span><span class="opt-fax">' + esc(x.faxText) + '</span>' + (x.verified ? '' : '<span class="opt-unv">미검증</span>') +
         (x.region && x.org.indexOf(x.region) < 0 ? '<span class="opt-region">' + esc(x.region) + '</span>' : '') + '</li>';
     }).join('') + (found.length > shown.length ? '<li class="combo-more" aria-disabled="true">' + (found.length - shown.length) + '곳 더 있어요 — 검색어를 더 입력해 주세요</li>' : '')
       : '<li class="combo-more" aria-disabled="true">' + (pool.length ? '찾는 수신처가 없어요. 지사명·담당부서·팩스번호 일부로 찾아보세요.' : '더 고를 수 있는 수신처가 없어요.') + '</li>';

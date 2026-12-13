@@ -69,14 +69,14 @@
     var unv = items.filter(function(x){ return !x.verified; }).length;
     var off = items.filter(function(x){ return x.verified && !x.active; }).length;
     $('frUnverified').hidden = !unv;
-    $('frUnverified').innerHTML = unv ? '<strong>미검증 수신처 ' + unv + '곳</strong> — 직원 화면에는 보이지 않아요. 근로복지공단 공식 자료로 팩스번호를 확인한 뒤 [검증·활성화]를 눌러 출처와 확인일을 적어 주세요. ' +
+    $('frUnverified').innerHTML = unv ? '<strong>미검증 수신처 ' + unv + '곳</strong> — 직원이 고르고 서류(PDF)는 만들 수 있지만 실제 팩스 발송은 안 돼요. 공식 자료로 수신번호와 정보공개 접수 용도를 확인한 뒤 [검증·활성화]를 눌러 출처와 확인일을 적어 주세요. ' +
       '<button type="button" class="ghost sm" id="frShowUnv">미검증만 보기</button>' : '';
     var list = filtered();
-    var usable = items.filter(function(x){ return x.usable; }).length;
-    $('frCount').textContent = '전체 ' + items.length + '곳 · 직원에게 보이는 곳 ' + usable + '곳' + (off ? ' · 사용 중지 ' + off + '곳' : '') + (list.length !== items.length ? ' · 지금 보이는 ' + list.length + '곳' : '');
+    var usable = items.filter(function(x){ return x.usable; }).length, selectable = items.filter(function(x){ return x.selectable !== undefined ? x.selectable : x.usable; }).length;
+    $('frCount').textContent = '전체 ' + items.length + '곳 · 직원이 고를 수 있는 곳 ' + selectable + '곳 · 팩스 발송 가능(검증완료) ' + usable + '곳' + (off ? ' · 사용 중지 ' + off + '곳' : '') + (list.length !== items.length ? ' · 지금 보이는 ' + list.length + '곳' : '');
     if (!list.length) { $('frBody').innerHTML = '<tr><td class="none" colspan="8">' + (items.length ? '조건에 맞는 수신처가 없어요.' : '등록된 수신처가 없어요. [+ 수신처 등록]이나 [엑셀 일괄 등록]으로 추가해 주세요.') + '</td></tr>'; return; }
     $('frBody').innerHTML = list.map(function(x){
-      return '<tr data-id="' + esc(x.id) + '" class="' + (x.usable ? '' : 'dim') + '">' +
+      return '<tr data-id="' + esc(x.id) + '" class="' + ((x.selectable !== undefined ? x.selectable : x.usable) ? '' : 'dim') + '">' +
         '<td><code class="fr-id">' + esc(x.id) + '</code></td>' +
         '<td><b>' + esc(x.org) + '</b>' + (x.region && x.region !== x.org ? '<span class="sub">' + esc(x.region) + '</span>' : '') + '</td>' +
         '<td>' + esc(x.dept) + (x.dept !== x.category ? '<span class="sub">' + esc(x.category) + '</span>' : '') + '</td>' +
@@ -113,7 +113,7 @@
     try {
       if (act === 'active') {
         await api('admin.foiRcp.setActive', { id: id, active: !x.active });
-        ok('<b>' + esc(x.id) + '</b> 을(를) ' + (x.active ? '사용 중지했어요. 직원 화면에서 바로 빠져요.' : '다시 사용으로 바꿨어요.' + (x.verified ? '' : ' (미검증이라 직원 화면에는 아직 안 보여요)')));
+        ok('<b>' + esc(x.id) + '</b> 을(를) ' + (x.active ? '사용 중지했어요. 직원 화면에서 바로 빠져요.' : '다시 사용으로 바꿨어요.' + (x.verified ? '' : ' (미검증이라 고르고 서류 작성은 되지만 팩스 발송은 검증 후에 돼요)')));
       } else if (act === 'delete') {
         await api('admin.foiRcp.delete', { id: id });
         ok('<b>' + esc(x.id) + '</b> 수신처를 삭제했어요.');
@@ -165,7 +165,7 @@
       var r = await api('admin.foiRcp.save', { item: item, originalId: editing ? editing.id : '' });
       $('frForm').hidden = true;
       ok('<b>' + esc(r.item.id) + '</b> ' + esc(fullName(r.item)) + ' ' + esc(r.item.dept) + ' | ' + esc(r.item.faxText) + ' — ' + (editing ? '수정했어요.' : '등록했어요.') +
-        (r.item.usable ? ' 직원 화면에 바로 보여요.' : ' 미검증이거나 사용 중지라 직원 화면에는 아직 안 보여요.') + (r.warning ? '<br><span class="muted">' + esc(r.warning) + '</span>' : ''));
+        (r.item.usable ? ' 직원 화면에 바로 보여요.' : r.item.selectable ? ' 직원 화면에 보여요(미검증 — 팩스 발송은 검증 후).' : ' 사용 중지라 직원 화면에는 안 보여요.') + (r.warning ? '<br><span class="muted">' + esc(r.warning) + '</span>' : ''));
       editing = null; changed(); await load();
     } catch(err) { fieldErr(err.message); }
     finally { busy(btn, false); }
@@ -324,7 +324,7 @@
     try {
       var r = await api('admin.foiRcp.import', { rows: importRows, commit: true });   // 서버가 다시 검사하고 신규만 추가
       $('frImport').hidden = true; importRows = null;
-      ok('<b>' + r.summary.add + '곳</b>을 등록했어요.' + (r.rows.some(function(x){ return x.status === 'new' && !x.item.verified; }) ? ' 미검증으로 등록한 수신처는 확인 후 [검증·활성화]를 눌러야 직원 화면에 보여요.' : ''));
+      ok('<b>' + r.summary.add + '곳</b>을 등록했어요.' + (r.rows.some(function(x){ return x.status === 'new' && !x.item.verified; }) ? ' 미검증 수신처도 직원이 고르고 서류를 만들 수 있어요. 실제 팩스 발송은 확인 후 [검증·활성화]를 눌러야 돼요.' : ''));
       changed(); await load();
     } catch(err) { msg(err.message); busy(b, false); }
   });

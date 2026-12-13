@@ -482,3 +482,9 @@ label.check input{width:16px;height:16px;margin:2px 0 0;flex:none;accent-color:v
 .foi-dispatch-acts button:disabled,.foi-all-acts button:disabled{opacity:.45;cursor:not-allowed}
 .foi-idstate{margin:14px 0 0;font-size:13px}
 .foi-idstate.warn{color:var(--warn)}.foi-idstate.ok{color:var(--ok)}
+
+/* 미검증 수신처(고를 수 있음 · 팩스 발송은 검증 후) */
+.rcp-card .rcp-body{flex:1;min-width:0}
+.rcp-card .rcp-unv{margin:6px 0 0;font-size:12.5px;color:#8a5a00;line-height:1.5}
+.pill.warn{background:#fff3d6;color:#8a5a00;border:1px solid #f0d08a}
+.combo-list .opt-unv{margin-left:6px;font-size:11px;padding:1px 6px;border-radius:9px;background:#fff3d6;color:#8a5a00;border:1px solid #f0d08a;white-space:nowrap}

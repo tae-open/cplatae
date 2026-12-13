@@ -1,4 +1,4 @@
-/* 정보공개 청구 팩스 수신처 — 구글 시트 '정보공개_팩스수신처'에서 불러온 목록(직원: 검증완료·사용 중인 곳만).
+/* 정보공개 청구 팩스 수신처 — 구글 시트 '정보공개_팩스수신처'에서 불러온 목록(직원: 사용 중인 곳. 미검증은 verified=false 로 표시, 팩스 발송은 검증완료만).
  * 팩스번호를 소스코드에 적지 않습니다. 화면은 이 목록에서 고른 수신처만 PDF 에 씁니다.
  *
  * 수신처 1곳 = { id, region 지역본부, org 기관명(지사명), dept 담당부서, category 부서분류, fax 숫자, faxText 하이픈, head 제출기관장 명칭, source, checked, verified, active }
@@ -20,7 +20,7 @@
     if (cache && !force) return Promise.resolve(cache);
     if (loading && !force) return loading;
     loading = TAEUI.api('foi.recipients').then(function(r){
-      cache = { items: (r.items || []).filter(function(x){ return x && x.id && x.verified && x.active && x.fax; }), error: '', at: Date.now() };
+      cache = { items: (r.items || []).filter(function(x){ return x && x.id && x.active && x.fax; }), error: '', at: Date.now() };
       return cache;
     }, function(err){
       var m = err && err.message || '';

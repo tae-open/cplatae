@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="20261214-2">
+<meta name="app-version" content="20261215-1">
 <title>노무법인 태(泰) 통합 업무시스템</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=20261214-2">
+<link rel="stylesheet" href="assets/style.css?v=20261215-1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
-<script src="config.js?v=20261214-2" charset="utf-8"></script>
-<script src="assets/common.js?v=20261214-2" charset="utf-8"></script>
+<script src="config.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/common.js?v=20261215-1" charset="utf-8"></script>
 </head>
 <body>
 
@@ -313,14 +313,14 @@
     <section data-view="foircp" hidden>
       <div class="panel">
         <div class="panel-head"><div><h2>정보공개 청구 팩스 수신처 관리</h2>
-          <p>정보공개 청구서를 받는 근로복지공단 부서와 팩스번호예요(구글 시트 '정보공개_팩스수신처'). 직원 화면에는 <b>검증완료이면서 사용 중</b>인 수신처만 보여요.
+          <p>정보공개 청구서를 받는 근로복지공단 부서와 팩스번호예요(구글 시트 '정보공개_팩스수신처'). 직원 화면에는 <b>사용 중</b>인 수신처가 보여요(미검증은 '미검증' 표시와 함께 고르고 서류 작성 가능). 실제 팩스 발송은 <b>검증완료</b> 수신처만 할 수 있어요.
           일반산재 및 근골격계·평균임금은 <b>재활보상부</b>, 난청은 <b>소음성난청전담TF</b>, 진폐는 <b>진폐보상부</b> 수신처를 고를 수 있어요.</p></div>
           <button class="ghost" type="button" id="frReload">새로 고침</button></div>
         <div class="notice" id="frUnverified" hidden></div>
         <div class="fr-tools">
           <div class="field"><label for="frQ">검색</label><input id="frQ" type="search" placeholder="기관명·지역본부·담당부서·팩스번호" autocomplete="off"></div>
           <div class="field"><label for="frCat">부서 분류</label><select id="frCat"></select></div>
-          <div class="field"><label for="frState">상태</label><select id="frState"><option value="">전체</option><option value="usable">직원에게 보임</option><option value="unverified">미검증</option><option value="off">사용 중지</option></select></div>
+          <div class="field"><label for="frState">상태</label><select id="frState"><option value="">전체</option><option value="usable">팩스 발송 가능(검증완료)</option><option value="unverified">미검증</option><option value="off">사용 중지</option></select></div>
         </div>
         <div class="acts fr-acts">
           <button class="btn sm" type="button" id="frNew">+ 수신처 등록</button>
@@ -362,21 +362,21 @@
   </main>
 </div>
 
-<p class="app-version" id="appVersion">버전 20261214-2</p>
+<p class="app-version" id="appVersion">버전 20261215-1</p>
 
-<script src="assets/workspaces.js?v=20261214-2" charset="utf-8"></script>
-<script src="assets/forms.js?v=20261214-2" charset="utf-8"></script>
-<script src="assets/nps.js?v=20261214-2" charset="utf-8"></script>
-<script src="assets/ocr.js?v=20261214-2" charset="utf-8"></script>
-<script src="assets/issue.js?v=20261214-2" charset="utf-8"></script>
-<script src="assets/disclosure-config.js?v=20261214-2" charset="utf-8"></script>
-<script src="assets/foi-forms.js?v=20261214-2" charset="utf-8"></script>
-<script src="assets/foi-recipients.js?v=20261214-2" charset="utf-8"></script>
-<script src="assets/foi-jurisdiction.js?v=20261214-2" charset="utf-8"></script>
-<script src="assets/disclosure.js?v=20261214-2" charset="utf-8"></script>
-<script src="assets/foi-rcp-admin.js?v=20261214-2" charset="utf-8"></script>
-<script src="assets/foi-content-admin.js?v=20261214-2" charset="utf-8"></script>
-<script src="assets/records.js?v=20261214-2" charset="utf-8"></script>
-<script src="assets/app.js?v=20261214-2" charset="utf-8"></script>
+<script src="assets/workspaces.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/forms.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/nps.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/ocr.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/issue.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/disclosure-config.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/foi-forms.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/foi-recipients.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/foi-jurisdiction.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/disclosure.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/foi-rcp-admin.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/foi-content-admin.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/records.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/app.js?v=20261215-1" charset="utf-8"></script>
 </body>
 </html>
