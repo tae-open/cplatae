@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="20261215-1">
+<meta name="app-version" content="20261227-1">
 <title>노무법인 태(泰) 통합 업무시스템</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=20261215-1">
+<link rel="stylesheet" href="assets/style.css?v=20261227-1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
-<script src="config.js?v=20261215-1" charset="utf-8"></script>
-<script src="assets/common.js?v=20261215-1" charset="utf-8"></script>
+<script src="config.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/common.js?v=20261227-1" charset="utf-8"></script>
 </head>
 <body>
 
@@ -248,6 +248,8 @@
       </form>
     </section>
 
+    <section data-view="factsheet" hidden><div id="fsRoot"></div></section>
+
     <section data-view="records" hidden>
       <div class="panel records">
         <div class="panel-head"><div><h2>발급 기록</h2><p id="recDesc">PDF 다운로드와 팩스 보내기 기록이에요. 시트에 쌓인 모든 기록에서 찾아요(최근 것이 맨 위, 한국 시간). 주민등록번호는 기록하지 않아요.</p></div>
@@ -362,21 +364,23 @@
   </main>
 </div>
 
-<p class="app-version" id="appVersion">버전 20261215-1</p>
+<p class="app-version" id="appVersion">버전 20261227-1</p>
 
-<script src="assets/workspaces.js?v=20261215-1" charset="utf-8"></script>
-<script src="assets/forms.js?v=20261215-1" charset="utf-8"></script>
-<script src="assets/nps.js?v=20261215-1" charset="utf-8"></script>
-<script src="assets/ocr.js?v=20261215-1" charset="utf-8"></script>
-<script src="assets/issue.js?v=20261215-1" charset="utf-8"></script>
-<script src="assets/disclosure-config.js?v=20261215-1" charset="utf-8"></script>
-<script src="assets/foi-forms.js?v=20261215-1" charset="utf-8"></script>
-<script src="assets/foi-recipients.js?v=20261215-1" charset="utf-8"></script>
-<script src="assets/foi-jurisdiction.js?v=20261215-1" charset="utf-8"></script>
-<script src="assets/disclosure.js?v=20261215-1" charset="utf-8"></script>
-<script src="assets/foi-rcp-admin.js?v=20261215-1" charset="utf-8"></script>
-<script src="assets/foi-content-admin.js?v=20261215-1" charset="utf-8"></script>
-<script src="assets/records.js?v=20261215-1" charset="utf-8"></script>
-<script src="assets/app.js?v=20261215-1" charset="utf-8"></script>
+<script src="assets/workspaces.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/forms.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/nps.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/ocr.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/issue.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/disclosure-config.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/foi-forms.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/foi-recipients.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/foi-jurisdiction.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/disclosure.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/foi-rcp-admin.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/foi-content-admin.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/factsheet-pdf.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/factsheet.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/records.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/app.js?v=20261227-1" charset="utf-8"></script>
 </body>
 </html>

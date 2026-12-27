@@ -488,3 +488,53 @@ label.check input{width:16px;height:16px;margin:2px 0 0;flex:none;accent-color:v
 .rcp-card .rcp-unv{margin:6px 0 0;font-size:12.5px;color:#8a5a00;line-height:1.5}
 .pill.warn{background:#fff3d6;color:#8a5a00;border:1px solid #f0d08a}
 .combo-list .opt-unv{margin-left:6px;font-size:11px;padding:1px 6px;border-radius:9px;background:#fff3d6;color:#8a5a00;border:1px solid #f0d08a;white-space:nowrap}
+
+/* ===== 직종별 사실관계확인서 ===== */
+.fs .fs-sub{font-size:15px;margin:18px 0 8px}
+.fs .fs-sub .hint{font-weight:400}
+.fs-empty{padding:4px 2px 18px}
+.fs-jobinfo{margin:8px 0 0;font-size:14px}
+.fs select[size]{width:100%;font-size:14px;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink)}
+.fs-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:8px 0}
+.fs-row-col{align-items:flex-start;flex-direction:column}
+.fs-row-l{min-width:140px;font-size:14px;color:var(--muted)}
+.fs-chips{display:flex;flex-wrap:wrap;gap:6px}
+.fs-chip{font:inherit;font-size:13px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);cursor:pointer;min-height:32px}
+.fs-chip:hover{border-color:var(--accent)}
+.fs-chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+.fs-chip[aria-pressed="true"]::before{content:"✓ "}
+.fs-check{display:flex;gap:8px;align-items:flex-start;margin:10px 0;font-size:14px;cursor:pointer}
+.fs-check input{margin-top:3px;width:16px;height:16px;flex:none}
+.fs-confirm{padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--ok-bg)}
+.fs-regions{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-bottom:10px}
+.fs-region{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line);border-radius:6px}
+.fs-draft{margin-top:8px}
+.fs-task{border:1px solid var(--line);border-radius:8px;padding:14px;margin:12px 0}
+.fs-task h4{margin:0 0 10px;font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fs-task-state{font-size:12px;font-weight:400;padding:2px 8px;border-radius:999px;border:1px solid currentColor}
+.fs-task-state.ok{color:var(--ok)}
+.fs-task-state.warn{color:var(--warn)}
+.fs-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:10px}
+.fs-photos img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:4px;background:var(--bg)}
+.fs-desc{white-space:pre-wrap;font-size:14px;margin:0 0 4px;padding:10px;background:var(--bg);border-radius:6px}
+.fs-src{font-size:12px;margin:0 0 8px}
+.fs-task-err{color:var(--stamp);font-size:13px;margin:4px 0;min-height:0}
+.fs-task-err:empty{display:none}
+.fs-extra{display:grid;gap:8px}
+.fs-q{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,40%);gap:6px 12px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.fs-q-t{font-size:14px;line-height:1.7}
+.fs-q input{width:100%}
+.fs-box{display:inline-block;width:18px;height:18px;vertical-align:-3px;margin:0 3px;border:1.5px solid var(--ink);border-radius:2px;background:var(--paper);cursor:pointer;padding:0;position:relative}
+.fs-box[aria-pressed="true"]::after{content:"✓";position:absolute;inset:-3px 0 0 2px;font-size:15px;font-weight:700;color:var(--ink)}
+.fs-career{margin:10px 0 16px}
+.fs-career-t{font-size:13px;color:var(--muted);margin:0 0 6px}
+.fs-table{width:100%;border-collapse:collapse;font-size:13px;min-width:640px}
+.fs-table th,.fs-table td{border:1px solid var(--line);padding:4px;text-align:center}
+.fs-table td input{width:100%;min-width:70px;font-size:13px;padding:4px}
+.fs-agree{padding:12px;border:1px solid var(--line);border-radius:6px;font-size:14px;line-height:1.7}
+.fs-checklist{list-style:none;padding:0;margin:10px 0;display:grid;gap:4px;font-size:13px}
+.fs-checklist li{padding:6px 10px;border-radius:4px;background:var(--bg)}
+.fs-checklist li.bad{box-shadow:inset 3px 0 0 var(--stamp)}
+.fs-checklist li.warn{box-shadow:inset 3px 0 0 var(--warn)}
+.fs-checklist li.ok{box-shadow:inset 3px 0 0 var(--ok)}
+@media (max-width:640px){.fs-row-l{min-width:0;width:100%}.fs-q{grid-template-columns:1fr}}

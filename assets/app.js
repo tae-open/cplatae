@@ -45,7 +45,7 @@
   }
 
   TAEUI.onAuthLost = function(text){
-    me = null; if (TAEUI.clearIssue) TAEUI.clearIssue(); if (TAEUI.clearDisclosure) TAEUI.clearDisclosure(); show('viewLogin'); msg('loginMsg', text || '다시 로그인해 주세요.');
+    me = null; if (TAEUI.clearIssue) TAEUI.clearIssue(); if (TAEUI.clearDisclosure) TAEUI.clearDisclosure(); if (TAEUI.clearFactsheet) TAEUI.clearFactsheet(); show('viewLogin'); msg('loginMsg', text || '다시 로그인해 주세요.');
   };
 
   // ===== 로그인 =====
@@ -114,6 +114,7 @@
     TAEUI.setSession(null); me = null;
     if (TAEUI.clearIssue) TAEUI.clearIssue();
     if (TAEUI.clearDisclosure) TAEUI.clearDisclosure();   // 정보공개 청구 입력값·신분증도 지움
+    if (TAEUI.clearFactsheet) TAEUI.clearFactsheet();     // 사실관계확인서 입력값도 지움
     history.replaceState(null, '', '#home');   // 다음 로그인은 메인 화면부터
     $('loginId').value = ''; msg('loginMsg', '');
     show('viewLogin');
@@ -135,11 +136,13 @@
     if (r.view === 'home') TaeWorkspaces.renderHome($('wsGrid'), function(w){
       if (w === 'insurance') return !!(TAEUI.issueHasData && TAEUI.issueHasData());
       if (w === 'disclosure') return !!(TAEUI.disclosureHasData && TAEUI.disclosureHasData());
+      if (w === 'factsheet') return !!(TAEUI.factsheetHasData && TAEUI.factsheetHasData());
       return false;
     });
     if (r.view === 'preparing') TaeWorkspaces.renderPreparing($('preparingBox'), r.ws);
     if (r.view === 'write' && TAEUI.issueHome) TAEUI.issueHome();   // 들어올 때마다 위임자·수임자 입력 화면(입력값은 유지)
     if (r.view === 'disclosure' && TAEUI.disclosureOpen) TAEUI.disclosureOpen();   // 팩스 수신처 목록을 최신으로(입력값은 유지)
+    if (r.view === 'factsheet' && TAEUI.factsheetOpen) TAEUI.factsheetOpen();   // 직종 자료는 처음 열 때 한 번 불러옴(입력값은 유지)
     if (r.view === 'foircp' && window.TaeFoiRcpAdmin) TaeFoiRcpAdmin.open();
     if (r.view === 'foicon' && window.TaeFoiConAdmin) TaeFoiConAdmin.open();
     if (r.view === 'records') TaeRecords.open(me);
