@@ -629,3 +629,8 @@ body.cs-lock{overflow:hidden}
 .imp-prev td{vertical-align:top}
 .imp-apply{margin-top:14px;padding-top:12px;border-top:1px solid #e3e7ee}
 .small{font-size:12px}
+.imp-auto{border:2px solid #1f3a6b}
+.imp-srcgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:8px 14px;margin:8px 0}
+.imp-srcgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
+.imp-manual{font-size:16px;margin:28px 0 8px;color:#374151}
+td.bad,.bad{color:#c62828}

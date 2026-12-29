@@ -17,7 +17,7 @@
  */
 
 // 서버 코드 버전 — 화면이 이 값을 보고 '예전 서버' 안내를 띄움. Code.gs 를 바꿀 때마다 올림
-var SERVER_VERSION = '20261231b';
+var SERVER_VERSION = '20261231c';
 var SHEET_USERS = '계정';
 var SHEET_LOG = '발급기록';
 var USER_HEADERS = ['아이디', '이름', '역할', '상태', '솔트', '비밀번호해시', '비밀번호변경필요', '생성일', '마지막로그인'];
@@ -1777,6 +1777,8 @@ ROUTES['import.batches'] = imBatches_;
 ROUTES['import.rollback'] = imRollback_;
 ROUTES['import.compare'] = imCompare_;
 ROUTES['import.perf'] = imPerf_;
+ROUTES['import.config.get'] = imConfigGet_;
+ROUTES['import.config.save'] = imConfigSave_;
 
 /** 편집기에서 한 번 실행: 다른 스프레드시트·드라이브 폴더를 읽는 권한을 승인(데이터 가져오기 전에 필요) */
 function authorizeImport() {
@@ -1928,9 +1930,14 @@ function imFp_(obj, keys) {
   var s = keys.map(function (k) { return imText_(obj[k]).replace(/\s+/g, ' '); }).join('\u241f');
   return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)).slice(0, 22);
 }
-function imStaffMap_() {
+function imStaffMap_(extra) {
   var byName = {}, byCode = {};
   readStaff_(true).forEach(function (s) { byCode[s.code] = s; (byName[s.name] = byName[s.name] || []).push(s); });
+  // 전체 검사: 같은 차례에 등록할 직원도 아는 직원으로 봄(검사만, 등록할 때는 직원을 먼저 등록함)
+  (Array.isArray(extra) ? extra : []).slice(0, 500).forEach(function (x) {
+    var code = imText_(x && x.code, 12).toUpperCase(), name = imText_(x && x.name, 30);
+    if (/^[A-Z]{2,6}\d{2,5}$/.test(code) && name && !byCode[code]) { var o = { code: code, name: name }; byCode[code] = o; (byName[name] = byName[name] || []).push(o); }
+  });
   return { byName: byName, byCode: byCode };
 }
 /** 이름·코드 → 직원. 못 찾으면 이름만 남기고 경고 */
@@ -1972,7 +1979,7 @@ function imEvaluate_(req) {
   var rows = Array.isArray(req.rows) ? req.rows : [];
   if (!rows.length) throw appError_('가져올 자료가 없어요.');
   if (rows.length > IM_MAX_ROWS) throw appError_('한 번에 ' + IM_MAX_ROWS + '줄까지 가져올 수 있어요. 나눠서 가져와 주세요.');
-  var sm = imStaffMap_();
+  var sm = imStaffMap_(req.applying ? null : req.extraStaff);
   var fn = { cases: imEvalCases_, staff: imEvalStaff_, clients: imEvalClients_, acts: imEvalActs_, mvp: imEvalMvp_, expenses: imEvalExpenses_ }[target];
   var ev = fn(rows, sm, req);
   var counts = { total: rows.length, new: 0, same: 0, conflict: 0, error: 0, warn: 0 };
@@ -2189,6 +2196,7 @@ function imApply_(req) {
   var out;
   withLock_(function () {
     MEMO.cases = null;
+    req.applying = true;
     var ev = imEvaluate_(req), rep = ev.report, c = rep.summary.counts;
     if (req.expect && (req.expect.new !== c.new)) throw appError_('검사한 뒤 자료가 바뀌었어요(새로 등록할 건수가 달라짐). 다시 검사해 주세요.');
     var batch = 'IMP-' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyyMMdd-HHmmss') + '-' + Math.floor(Math.random() * 900 + 100);
@@ -2333,4 +2341,23 @@ function imPerf_(req) {
     if (fee) { add(c.owner, 'feeC', c.contractDate, fee); add(c.owner, 'feeE', c.closeDate, fee); add(c.owner, 'feeR', c.receiptDate, fee); }
   });
   return { staff: out };
+}
+
+// ----- 전체 자동 이전: 원본 주소 기억(서버 설정에만 저장, 저장소·코드에는 넣지 않음) -----
+var IM_CONFIG_KEYS = ['cases', 'personal', 'clients', 'sales', 'expense'];
+function imConfigGet_(req) {
+  auth_(req, { admin: true });
+  var p = PropertiesService.getScriptProperties(), out = {};
+  IM_CONFIG_KEYS.forEach(function (k) { out[k] = p.getProperty('imsrc:' + k) || ''; });
+  return { config: out };
+}
+function imConfigSave_(req) {
+  auth_(req, { admin: true });
+  var p = PropertiesService.getScriptProperties(), c = req.config || {};
+  IM_CONFIG_KEYS.forEach(function (k) {
+    var v = String(c[k] || '').trim().slice(0, 300);
+    if (v && !/^https:\/\/(docs|drive)\.google\.com\//.test(v)) throw appError_('구글 시트·드라이브 주소만 넣을 수 있어요.');
+    if (v) p.setProperty('imsrc:' + k, v); else p.deleteProperty('imsrc:' + k);
+  });
+  return { ok: true };
 }

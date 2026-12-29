@@ -69,7 +69,7 @@
   var ST_LABEL = { new: '새로 등록', same: '같은 자료 있음(건너뜀)', conflict: '내용 다름(검토 필요·건너뜀)', error: '오류(건너뜀)' };
 
   var S = fresh();
-  function fresh(){ return { target: 'cases', srcTab: 'gsheet', url: '', info: null, drive: null, driveUrl: '', tabs: [], mapping: {}, built: null, report: null, filter: 'problem', shown: 100, busy: '', batches: null, cmp: { url: '', info: null, result: null }, perf: { url: '', info: null, tab: -1, result: null }, staff: [] }; }
+  function fresh(){ return { target: 'cases', srcTab: 'gsheet', url: '', info: null, drive: null, driveUrl: '', tabs: [], mapping: {}, built: null, report: null, filter: 'problem', shown: 100, busy: '', batches: null, cmp: { url: '', info: null, result: null }, perf: { url: '', info: null, tab: -1, result: null }, auto: { config: null, steps: null, after: null }, staff: [] }; }
   TAEUI.clearImport = function(){ S = fresh(); var r = $('impRoot'); if (r) r.innerHTML = ''; };   // 로그아웃하면 불러온 자료를 지움
 
   function norm(s){ return String(s || '').replace(/\([^)]*\)/g, '').replace(/[\s·.,:/_\-\[\]]/g, '').toLowerCase(); }
@@ -82,6 +82,7 @@
     render();
     try { S.staff = (await api('staff.list')).staff || []; } catch (e) { S.staff = []; }
     loadBatches();
+    if (!S.auto.config) { try { S.auto.config = (await api('import.config.get')).config; } catch (e) { S.auto.config = {}; } var el = $('impAuto'); if (el) el.outerHTML = autoHtml(); }
   }
 
   // ===== 화면 =====
@@ -89,6 +90,8 @@
     var t = T(), h = '';
     h += '<div class="page-head"><h1>데이터 가져오기</h1><a class="btn sm ghost" href="#work-settings">업무 설정으로</a></div>';
     h += '<p class="muted">기존 구글 시트·엑셀·CSV·드라이브 자료를 시스템으로 옮겨요. <b>원본은 읽기만</b> 하고, 검사 결과를 확인한 뒤 실행해야 등록돼요. 같은 자료를 다시 가져와도 중복 등록되지 않고, 가져온 작업은 기록에서 되돌릴 수 있어요.</p>';
+    h += autoHtml();
+    h += '<h2 class="imp-manual">하나씩 가져오기(직접 칸 맞추기)</h2>';
     // 1. 대상
     h += '<section class="panel"><div class="panel-head"><div><h2>1. 무엇을 가져올까요?</h2><p>권장 순서: 직원 → 사건 → 영업처 → 영업활동·MVP → 지출결의서</p></div></div><div class="imp-targets">' +
       ORDER.map(function(k){ var x = TARGETS[k]; return '<label class="imp-target' + (S.target === k ? ' on' : '') + '"><input type="radio" name="impTarget" value="' + k + '"' + (S.target === k ? ' checked' : '') + '><b>' + esc(x.label) + '</b><span>' + esc(x.sub) + '</span></label>'; }).join('') +
@@ -141,8 +144,8 @@
   }
   function headersOf(tab){ return (tab.values[tab.header] || []).map(function(h, i){ return String(h || '').trim() || ('(' + colName(i) + '열)'); }); }
   function colName(i){ var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
-  function autoMap(){
-    var saved = {}; try { saved = JSON.parse(sessionStorage.getItem('imp.map.' + S.target) || '{}'); } catch (e) {}
+  function autoMap(ignoreSaved){
+    var saved = {}; if (!ignoreSaved) try { saved = JSON.parse(sessionStorage.getItem('imp.map.' + S.target) || '{}'); } catch (e) {}
     var heads = headersOf(S.tabs[0]), used = {}, m = {};
     T().fields.forEach(function(f){
       var sv = saved[f[0]];
@@ -562,7 +565,167 @@
         return;
       }
       if (act === 'perf-run') return runPerf();
+      if (act === 'auto-check') return autoCheck();
+      if (act === 'auto-apply') return autoApply();
+      if (act === 'auto-xlsx') return autoXlsx();
+      if (b.dataset.autodetail !== undefined) {   // 그 단계를 아래 「하나씩 가져오기」에 펼쳐 줄별 결과를 보여 줌
+        var st = S.auto.steps[Number(b.dataset.autodetail)];
+        S.target = st.target; S.tabs = st.tabs; S.mapping = st.mapping; S.built = st.built; S.report = st.report; S.evidenceLinked = st.ev; S.wide = true; S.filter = 'problem'; S.shown = 100;
+        render(); var el = $('impReport'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
     });
+  }
+
+  // ===== 전체 자동 이전 =====
+  var AUTO_SRC = [['cases', '전체사건 진행현황', 'https://docs.google.com/spreadsheets/d/…'], ['personal', '개별사건 진행현황', 'https://docs.google.com/spreadsheets/d/…'],
+                  ['clients', '명단 총괄', 'https://docs.google.com/spreadsheets/d/…'], ['sales', '영업 보고', 'https://docs.google.com/spreadsheets/d/…'], ['expense', '지출결의서 드라이브 폴더(선택)', 'https://drive.google.com/drive/folders/…']];
+  var AUTO_STEPS = [
+    { target: 'staff', src: 'cases', title: '직원', pick: function(n){ return /고유번호/.test(n); } },
+    { target: 'cases', src: 'cases', title: '사건', pick: function(n){ return /사건총괄/.test(n); } },
+    { target: 'clients', src: 'clients', title: '영업처', pick: function(n){ return /\(\s*[A-Za-z]{2,6}\d{2,5}\s*\)\s*$/.test(n); } },
+    { target: 'acts', src: 'sales', title: '영업활동', pick: function(n){ return !/미러/.test(n) && !!monthIn(n); } },
+    { target: 'mvp', src: 'sales', title: '영업 MVP', pick: function(n){ return !/미러/.test(n) && !!monthIn(n); } },
+    { target: 'expenses', src: 'expense', title: '지출결의서(2026년 11·12월)', drive: true }
+  ];
+  function autoHtml(){
+    var a = S.auto, cfg = a.config || {}, h = '<section class="panel imp-auto" id="impAuto"><div class="panel-head"><div><h2>전체 자동 이전 (추천)</h2><p>원본 주소를 넣고 「전체 검사」를 누르면 직원 → 사건 → 영업처 → 영업활동·MVP → 지출결의서를 정해진 칸 맞추기로 한 번에 검사해요. 결과를 확인하고 「전체 등록」을 누르면 같은 순서로 등록한 뒤, 개별사건·월별 성과 총계와 자동으로 비교해요.</p></div></div>';
+    if (!a.config) return h + '<p class="muted">불러오는 중…</p></section>';
+    h += '<div class="imp-srcgrid">' + AUTO_SRC.map(function(x){ return '<label>' + esc(x[1]) + '<input type="url" data-autosrc="' + x[0] + '" placeholder="' + esc(x[2]) + '" value="' + esc(cfg[x[0]] || '') + '"></label>'; }).join('') + '</div>';
+    h += '<p class="muted small">주소는 서버 설정에만 저장돼요(프로그램 코드·깃허브에는 들어가지 않음).</p>';
+    h += '<div class="imp-row"><button class="btn" type="button" data-act="auto-check"' + (S.busy ? ' disabled' : '') + '>' + (S.busy === 'auto-check' ? '전체 검사 중…' : '전체 검사(아직 등록 안 함)') + '</button><span id="impAutoProg" class="muted"></span></div>';
+    if (a.steps) {
+      var tot = 0;
+      h += '<div class="table-wrap"><table><thead><tr><th>단계</th><th>원본</th><th>읽은 건수</th><th>새로 등록</th><th>같은 자료</th><th>내용 다름</th><th>오류</th><th>경고</th><th>확인할 내용</th><th></th></tr></thead><tbody>' + a.steps.map(function(st, i){
+        if (st.error) return '<tr><td>' + esc(st.title) + '</td><td colspan="8" class="bad">' + esc(st.error) + '</td><td></td></tr>';
+        var c = st.report.summary.counts; tot += c.new;
+        return '<tr><td><b>' + esc(st.title) + '</b></td><td class="small">' + esc(st.labels.join(', ')) + '</td><td class="num">' + c.total + '</td><td class="num"><b>' + c.new + '</b></td><td class="num">' + c.same + '</td><td class="num">' + c.conflict + '</td><td class="num' + (c.error ? ' bad' : '') + '">' + c.error + '</td><td class="num">' + c.warn + '</td><td class="small">' + esc(autoNote(st)) + '</td>' +
+          '<td><button class="ghost" type="button" data-autodetail="' + i + '">자세히</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+      h += '<div class="imp-row"><button class="ghost" type="button" data-act="auto-xlsx">전체 검사 보고서 엑셀</button>' +
+        '<button class="btn" type="button" data-act="auto-apply"' + (!tot || S.busy ? ' disabled' : '') + '>' + (S.busy === 'auto-apply' ? '등록 중…' : '확인했어요 — 새 자료 ' + tot + '건 전체 등록') + '</button>' +
+        '<span class="muted small">「자세히」를 누르면 아래에 줄별 결과가 나와요. 문제가 있는 단계가 있으면 원본을 고친 뒤 다시 검사하세요.</span></div>';
+    }
+    if (a.after) {
+      h += '<h3>등록 결과</h3>' + tbl(['단계', '등록', '가져오기 ID'], a.after.applied.map(function(x){ return [x.title, x.added, x.batch || x.error || '']; }));
+      if (a.after.cmp) h += '<h3>개별사건 진행현황과 비교</h3>' + tbl(['탭(직원)', '시트 건수', '시스템 건수', '결과', '시트에만 있는 연번', '시스템에만 있는 연번'], a.after.cmp.map(function(r){ return [r.name, r.sheet, r.system, r.match ? '일치' : '다름', r.onlySheet.join(', '), r.onlySystem.join(', ')]; }));
+      if (a.after.perf) { var bad = a.after.perf.filter(function(r){ return !r.ok; }); h += '<h3>월별 성과 총계와 비교</h3><p class="status ' + (bad.length ? 'bad' : 'ok') + '">' + a.after.perf.length + '칸 비교 · 일치 ' + (a.after.perf.length - bad.length) + ' · 다름 ' + bad.length + '</p>' + (bad.length ? tbl(['표', '직원', '기간', '원본', '시스템'], bad.map(function(r){ return [r.section, r.name, r.label, r.sheet, r.system]; })) : ''); }
+      if (a.after.errors && a.after.errors.length) h += '<p class="status bad">' + esc(a.after.errors.join(' / ')) + '</p>';
+    }
+    return h + '<div id="impAutoMsg" class="status bad" hidden></div></section>';
+  }
+  function autoNote(st){
+    var sm = st.report.summary, n = [];
+    if (st.target === 'cases') { n.push('성공보수 합계 ' + sm.feeSum.toLocaleString('ko-KR') + '원'); var uk = Object.keys(sm.unknownStaff || {}); if (uk.length) n.push('직원 목록에 없는 이름: ' + uk.join(', ')); }
+    if (st.target === 'staff') n.push('직급은 등록 뒤 업무 설정에서 지정');
+    if (st.target === 'clients') n.push('중복 후보 ' + sm.dupCount + '건(지우지 않음)');
+    if (st.target === 'acts') n.push('유형별 ' + Object.keys(sm.byType).map(function(k){ return k + ' ' + sm.byType[k]; }).join(', '));
+    if (st.target === 'expenses') n.push('결의서 ' + sm.sheets + '장 · 영수증 연결 ' + sm.evidenceLinked + '개' + (sm.evidenceUnlinked ? ' · 미연결 ' + sm.evidenceUnlinked : ''));
+    if (st.skipped) n.push('빈 줄·합계·제목 반복 ' + st.skipped + '줄 제외');
+    return n.join(' · ');
+  }
+  function snap(){ return { target: S.target, tabs: S.tabs, mapping: S.mapping, report: S.report, built: S.built, evidence: S.evidence, evidenceLinked: S.evidenceLinked, wide: S.wide }; }
+  function restore(x){ Object.keys(x).forEach(function(k){ S[k] = x[k]; }); }
+  var infoCache = {};
+  async function sheetsOf(url){ return infoCache[url] || (infoCache[url] = await api('import.source.sheets', { url: url })); }
+  async function autoReadTabs(st, url){
+    if (st.drive) {
+      var d = await api('import.drive.list', { url: url });
+      var inMonth = function(f){ return /2026\D{0,4}1[12]\s*월|2026[.\-_ ]?1[12](?!\d)|26[.\-_ ]\s*1[12](?!\d)/.test((f.path || '') + '/' + f.name); };
+      var files = d.files.filter(inMonth);
+      var sheets = files.filter(function(f){ return /spreadsheet|ms-excel|csv/.test(f.mime) || /\.(xlsx|csv)$/i.test(f.name); }), ev = files.filter(function(f){ return /^image\/|pdf$/.test(f.mime); });
+      if (!sheets.length) throw new Error('폴더에서 2026년 11·12월 결의서 파일(엑셀·구글 시트)을 찾지 못했어요. 아래 「하나씩 가져오기 → 드라이브 폴더」에서 직접 골라 주세요.');
+      var out = [];
+      for (var i = 0; i < sheets.length; i++) {
+        var f = sheets[i], r = await api('import.drive.read', { id: f.id }), list;
+        if (r.kind === 'gsheet') list = r.sheets; else { var buf = TaeXlsxRead.b64ToBuf(r.base64); list = /\.csv$/i.test(f.name) ? TaeXlsxRead.csv(buf) : await TaeXlsxRead.read(buf); }
+        list = list.filter(function(sh){ return !sh.hidden && sh.values.some(function(l){ return l.some(function(c){ return String(c || '').trim(); }); }); });
+        list.forEach(function(sh){ out.push({ tab: sh.name, file: f.name, fileId: f.id, path: f.path, label: (f.path ? f.path + ' / ' : '') + f.name + (list.length > 1 ? ' › ' + sh.name : ''), values: sh.values, multi: list.length > 1 }); });
+      }
+      return { tabs: out, evidence: ev };
+    }
+    var info = await sheetsOf(url), picked = info.sheets.filter(function(sh){ return st.pick(sh.name) && !sh.lookup; });
+    if (!picked.length) throw new Error('「' + info.title + '」에서 ' + st.title + ' 탭을 찾지 못했어요.');
+    var tabs = [];
+    for (var k = 0; k < picked.length; k++) {
+      var rr = await api('import.source.read', { url: url, sheet: picked[k].name, colors: true });
+      tabs.push({ tab: rr.sheet, label: rr.sheet, values: rr.values, colors: rr.colors || null, formulaCols: rr.formulaCols });
+    }
+    return { tabs: tabs, evidence: [] };
+  }
+  async function autoCheck(){
+    var cfg = {}; document.querySelectorAll('[data-autosrc]').forEach(function(i){ cfg[i.dataset.autosrc] = i.value.trim(); });
+    if (!cfg.cases) { showMsg('impAutoMsg', '전체사건 진행현황 주소를 넣어 주세요.'); return; }
+    var keep = snap();
+    S.busy = 'auto-check'; S.auto.config = cfg; S.auto.steps = null; S.auto.after = null; render();
+    try { await api('import.config.save', { config: cfg }); } catch (err) { S.busy = ''; render(); showMsg('impAutoMsg', err.message); return; }
+    infoCache = {};
+    var steps = [], extraStaff = [];
+    for (var i = 0; i < AUTO_STEPS.length; i++) {
+      var st = AUTO_STEPS[i], url = cfg[st.src], res = { target: st.target, title: st.title, labels: [] };
+      var prog = $('impAutoProg'); if (prog) prog.textContent = (i + 1) + '/' + AUTO_STEPS.length + ' ' + st.title + ' 검사 중…';
+      if (!url) { if (st.drive || st.src !== 'cases') { res.error = '원본 주소가 비어 있어 건너뜀'; steps.push(res); continue; } }
+      try {
+        var got = await autoReadTabs(st, url);
+        S.target = st.target; S.wide = true; S.evidence = got.evidence;
+        S.tabs = got.tabs.map(function(x){ x.header = guessHeader(x.values); return x; });
+        autoMap(true);
+        var missing = T().fields.filter(function(f){ return f[3] && f[3].req && !S.mapping[f[0]]; });
+        if (missing.length && !S.tabs.some(isWide)) throw new Error('칸을 자동으로 맞추지 못했어요: ' + missing.map(function(f){ return f[1]; }).join(', '));
+        var b = build(), ev = linkEvidence();
+        if (!b.rows.length) throw new Error('가져올 줄이 없어요.');
+        var rep = await api('import.check', { target: st.target, rows: b.rows.map(strip), evidence: ev, extraStaff: extraStaff });
+        res.built = b; res.ev = ev; res.report = rep; res.mapping = S.mapping; res.tabs = S.tabs; res.labels = S.tabs.map(function(x){ return x.label; });
+        res.skipped = b.skipped.empty + b.skipped.summary + b.skipped.header;
+        if (st.target === 'staff') extraStaff = b.rows.map(function(o){ return { code: o.code, name: o.name }; });
+      } catch (err) { res.error = err.message; }
+      steps.push(res);
+    }
+    restore(keep);
+    S.auto.steps = steps; S.busy = ''; render();
+  }
+  async function autoApply(){
+    var steps = S.auto.steps.filter(function(st){ return !st.error && st.report.summary.counts.new; });
+    var text = '아래 자료를 차례대로 등록할까요?\n\n' + steps.map(function(st){ return '· ' + st.title + ' ' + st.report.summary.counts.new + '건'; }).join('\n') +
+      '\n\n같은 자료·내용이 다른 자료·오류 줄은 등록하지 않아요. 원본은 바뀌지 않고, 단계마다 「가져오기 기록」에서 되돌릴 수 있어요.';
+    if (!confirm(text)) return;
+    S.busy = 'auto-apply'; render();
+    var applied = [], errors = [];
+    for (var i = 0; i < steps.length; i++) {
+      var st = steps[i], prog = $('impAutoProg'); if (prog) prog.textContent = st.title + ' 등록 중…';
+      try {
+        var r = await api('import.apply', { target: st.target, rows: st.built.rows.map(strip), evidence: st.ev, expect: { new: st.report.summary.counts.new },
+          source: { kind: st.target === 'expenses' ? '드라이브' : '구글시트', name: st.labels.join(', ').slice(0, 200), where: '전체 자동 이전' } });
+        applied.push({ title: st.title, added: r.added, batch: r.batch });
+      } catch (err) { applied.push({ title: st.title, added: 0, error: err.message }); errors.push(st.title + ': ' + err.message); if (st.target === 'staff' || st.target === 'cases') break; }
+    }
+    var after = { applied: applied, errors: errors };
+    try {
+      var cfg = S.auto.config;
+      if (cfg.personal) {
+        var info = await sheetsOf(cfg.personal), tabs = [];
+        for (var k = 0; k < info.sheets.length; k++) { if (info.sheets[k].hidden) continue; var rr = await api('import.source.read', { url: cfg.personal, sheet: info.sheets[k].name }); tabs.push({ name: info.sheets[k].name.replace(/\([^)]*\)|개별|사건|진행|현황|_|-/g, '').trim() || info.sheets[k].name, nos: nosOf(rr.values) }); }
+        after.cmp = (await api('import.compare', { tabs: tabs })).tabs;
+      }
+      var ci = await sheetsOf(cfg.cases), pt = ci.sheets.findIndex(function(sh){ return /성과/.test(sh.name); });
+      if (pt >= 0) { S.perf = { url: cfg.cases, info: ci, tab: pt, result: null }; await runPerf(true); after.perf = S.perf.result; }
+    } catch (err) { errors.push('비교: ' + err.message); }
+    if (TAEUI.workDropCaches) TAEUI.workDropCaches();
+    S.auto.after = after; S.auto.steps = null; S.busy = ''; render(); loadBatches();
+  }
+  function autoXlsx(){
+    var sheets = [{ name: '요약', rows: [['단계', '원본', '읽은 건수', '새로 등록', '같은 자료', '내용 다름', '오류', '경고', '확인할 내용']].concat(S.auto.steps.map(function(st){
+      if (st.error) return [st.title, '', '', '', '', '', '', '', st.error];
+      var c = st.report.summary.counts; return [st.title, st.labels.join(', '), c.total, c.new, c.same, c.conflict, c.error, c.warn, autoNote(st)]; })) }];
+    S.auto.steps.forEach(function(st){
+      if (st.error) return;
+      var cols = TARGETS[st.target].preview, f = function(k){ return TARGETS[st.target].fields.filter(function(x){ return x[0] === k; })[0][1]; };
+      var rows = [['결과', '원본 위치'].concat(cols.map(f), ['오류', '다른 칸', '경고'])].concat(st.report.rows.map(function(r, i){ return { r: r, i: i }; }).filter(function(x){ return x.r.st !== 'new' && x.r.st !== 'same' || x.r.warns.length; }).map(function(x){
+        return [ST_LABEL[x.r.st], st.built.rows[x.i]._src].concat(cols.map(function(k){ return String(st.built.rows[x.i][k] || ''); }), [x.r.errs.join(' / '), x.r.diff.join(', '), x.r.warns.join(' / ')]); }));
+      sheets.push({ name: (st.title.replace(/[^\w가-힣 ]/g, '') + ' 문제').slice(0, 28), rows: rows });
+      if (st.target === 'cases') sheets.push({ name: '사건 직원별', rows: [['직원', '고유번호', '수임', '수행']].concat(st.report.summary.byStaff.map(function(s){ return [s.name, s.code, s.owner, s.performer]; })) });
+    });
+    TaeXlsx.download('전체검사_' + new Date().toISOString().slice(0, 10) + '.xlsx', sheets);
   }
 
   // ===== 월별 성과 총계 비교 =====
@@ -586,9 +749,10 @@
     return monthIn(s);
   }
   function money(v){ var d = String(v || '').replace(/[₩,\s원]/g, ''); return /^-?\d+(\.\d+)?$/.test(d) ? Number(d) : null; }
-  async function runPerf(){
+  async function runPerf(quiet){
     var c = S.perf; if (c.tab < 0) { showMsg('impPerfMsg', '비교할 탭을 골라 주세요.'); return; }
-    S.busy = 'perf'; render();
+    var keepBusy = S.busy;
+    if (!quiet) { S.busy = 'perf'; render(); }
     try {
       var url = c.url || S.url, src = await api('import.source.read', { url: url, sheet: c.info.sheets[c.tab].name }), sys = (await api('import.perf')).staff;
       var v = src.values, out = [], sections = [], ownSeen = 0, year = '';
@@ -621,9 +785,10 @@
         });
       });
       c.result = out;
+      if (quiet) return;
       if (!out.length) { S.busy = ''; render(); showMsg('impPerfMsg', '표에서 「수임자」·「수행자」 제목을 찾지 못했어요. 월별 성과 총계 탭을 골랐는지 확인해 주세요.'); return; }
-    } catch (err) { S.busy = ''; render(); showMsg('impPerfMsg', err.message); return; }
-    S.busy = ''; render();
+    } catch (err) { if (quiet) throw err; S.busy = ''; render(); showMsg('impPerfMsg', err.message); return; }
+    S.busy = keepBusy === 'perf' ? '' : ''; render();
   }
 
   window.TaeImport = { open: open, _state: function(){ return S; }, _nosOf: nosOf, _monthIn: monthIn };
