@@ -74,7 +74,9 @@
         (has('caseEdit') && W.me.staff ? '<a class="btn sm" href="#cases" data-new-case>새 사건 등록</a>' : '') + '</div>' + noStaffNote();
       if (d.mine) {
         var m = d.mine;
-        html += '<h2 class="dash-h">' + esc(d.staff ? d.staff.name + '님의 사건' : '내 사건') + '</h2><div class="dash-grid">' +
+        // 처음 요청(boot)에서는 d.staff 자리에 직원 목록(배열)이 들어오므로 내 이름은 W.me에서 읽음
+        var myName = (W.me && W.me.staff && W.me.staff.name) || (d.staff && !Array.isArray(d.staff) && d.staff.name) || '';
+        html += '<h2 class="dash-h">' + esc(myName ? myName + '님의 사건' : '내 사건') + '</h2><div class="dash-grid">' +
           tile('내 수임 사건', m.owner, '#cases', 'mineOwner') + tile('내 수행 사건', m.performer, '#cases', 'minePerformer') +
           tile('접수 전', m.before, '#cases', 'mine:접수전') + tile('진행 중', m.open, '#cases', 'mineOpen') +
           tile('종결', m.closed, '#cases', 'mineClosed') + tile('당월 수임 실적', m.monthContract, '', '') +
