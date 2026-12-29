@@ -622,6 +622,8 @@
     if (st.target === 'acts') n.push('유형별 ' + Object.keys(sm.byType).map(function(k){ return k + ' ' + sm.byType[k]; }).join(', '));
     if (st.target === 'expenses') n.push('결의서 ' + sm.sheets + '장 · 영수증 연결 ' + sm.evidenceLinked + '개' + (sm.evidenceUnlinked ? ' · 미연결 ' + sm.evidenceUnlinked : ''));
     if (st.skipped) n.push('빈 줄·합계·제목 반복 ' + st.skipped + '줄 제외');
+    var fx = (st.tabs || []).filter(function(x){ return (x.formulaCols || []).some(function(c){ return c.fns && c.fns.length; }); }).length;
+    if (fx) n.push('수식으로 채운 칸이 있는 탭 ' + fx + '개(보이는 값으로 읽음)');
     return n.join(' · ');
   }
   function snap(){ return { target: S.target, tabs: S.tabs, mapping: S.mapping, report: S.report, built: S.built, evidence: S.evidence, evidenceLinked: S.evidenceLinked, wide: S.wide }; }
@@ -644,7 +646,8 @@
       }
       return { tabs: out, evidence: ev };
     }
-    var info = await sheetsOf(url), picked = info.sheets.filter(function(sh){ return st.pick(sh.name) && !sh.lookup; });
+    // 탭 이름으로 고름(수식이 일부 들어 있어도 원본 탭이면 가져옴 — 계산 칸은 화면에 보이는 값 그대로 읽음)
+    var info = await sheetsOf(url), picked = info.sheets.filter(function(sh){ return st.pick(sh.name) && !sh.hidden; });
     if (!picked.length) throw new Error('「' + info.title + '」에서 ' + st.title + ' 탭을 찾지 못했어요.');
     var tabs = [];
     for (var k = 0; k < picked.length; k++) {
