@@ -502,6 +502,14 @@
   function hasData(){ return !!S.jobId || S.edited; }
   function clearAll(){ pvToken++; S = fresh(); logged = {}; if (root && DB) render(); }
   TAEUI.clearFactsheet = clearAll;
+  // 사건관리에서 넘어올 때: 사건에 있는 값만 빈칸에 채움(이미 입력한 값은 그대로, 서버 저장 없음)
+  TAEUI.factsheetPrefill = function(d){
+    d = d || {};
+    if (d.worker && !S.victim.name) S.victim.name = d.worker;
+    if (d.injuryDate && !S.victim.injuryDate) S.victim.injuryDate = d.injuryDate;
+    if (d.diagnosis && !S.diagnosis) S.diagnosis = d.diagnosis;
+    if (root && DB) render();
+  };
   TAEUI.factsheetHasData = hasData;
 
   TAEUI.factsheetOpen = async function(){

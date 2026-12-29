@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="20261227-1">
+<meta name="app-version" content="20261229-1">
 <title>노무법인 태(泰) 통합 업무시스템</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=20261227-1">
+<link rel="stylesheet" href="assets/style.css?v=20261229-1">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
-<script src="config.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/common.js?v=20261227-1" charset="utf-8"></script>
+<script src="config.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/common.js?v=20261229-1" charset="utf-8"></script>
 </head>
 <body>
 
@@ -58,6 +58,7 @@
         <a class="tab" href="#records" data-route="records">발급 기록</a>
         <span class="nav-sep admin-only" aria-hidden="true" hidden></span>
         <a class="tab admin-only" href="#accounts" data-route="accounts" hidden>직원 계정 관리</a>
+        <a class="tab admin-only" href="#work-settings" data-route="work-settings" hidden title="업무관리 직원·권한 설정">업무 설정</a>
         <a class="tab admin-only" href="#foi-recipients" data-route="foi-recipients" hidden title="정보공개 청구 팩스 수신처 관리">팩스 수신처</a>
         <a class="tab admin-only" href="#foi-contents" data-route="foi-contents" hidden title="정보공개 청구 내용 관리">청구 내용</a>
       </nav>
@@ -77,8 +78,13 @@
         <h1>노무법인 태(泰) 통합 업무시스템</h1>
         <p class="muted" id="homeHello">처리할 업무를 선택해 주세요.</p>
       </div>
-      <ul class="ws-grid" id="wsGrid" aria-label="업무 선택"></ul>
+      <ul class="ws-groups" id="wsGrid" aria-label="업무 선택"></ul>
     </section>
+
+    <!-- 업무관리: 대시보드 · 사건관리 · 업무 설정(관리자) — assets/work.js -->
+    <section data-view="dashboard" hidden><div id="dashRoot"></div></section>
+    <section data-view="cases" hidden><div id="casesRoot"></div></section>
+    <section data-view="worksettings" hidden><div id="wsetRoot"></div></section>
 
     <!-- 준비 중인 업무 -->
     <section data-view="preparing" hidden>
@@ -364,23 +370,25 @@
   </main>
 </div>
 
-<p class="app-version" id="appVersion">버전 20261227-1</p>
+<p class="app-version" id="appVersion">버전 20261229-1</p>
 
-<script src="assets/workspaces.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/forms.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/nps.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/ocr.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/issue.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/disclosure-config.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/foi-forms.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/foi-recipients.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/foi-jurisdiction.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/disclosure.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/foi-rcp-admin.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/foi-content-admin.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/factsheet-pdf.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/factsheet.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/records.js?v=20261227-1" charset="utf-8"></script>
-<script src="assets/app.js?v=20261227-1" charset="utf-8"></script>
+<script src="assets/workspaces.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/forms.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/nps.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/ocr.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/issue.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/disclosure-config.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/foi-forms.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/foi-recipients.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/foi-jurisdiction.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/disclosure.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/foi-rcp-admin.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/foi-content-admin.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/factsheet-pdf.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/factsheet.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/xlsx-lite.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/work.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/records.js?v=20261229-1" charset="utf-8"></script>
+<script src="assets/app.js?v=20261229-1" charset="utf-8"></script>
 </body>
 </html>

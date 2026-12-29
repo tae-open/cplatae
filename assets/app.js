@@ -3,7 +3,7 @@
   var $ = function(id){ return document.getElementById(id); };
   var api = TAEUI.api, esc = TAEUI.esc, when = TAEUI.fmtDateTime;
   var me = null, current = 'home';
-  var NEED_SERVER = '20261215';   // 이 화면이 기대하는 서버(Code.gs) 버전 이상
+  var NEED_SERVER = '20261229';   // 이 화면이 기대하는 서버(Code.gs) 버전 이상
 
   // ===== 화면 주소(#…) — 새로 고침하거나 주소로 바로 들어와도 같은 화면 =====
   var ROUTES = {
@@ -12,6 +12,7 @@
     accounts: { view: 'users', title: '직원 계정 관리', admin: true },
     'foi-recipients': { view: 'foircp', title: '정보공개 청구 팩스 수신처 관리', admin: true },
     'foi-contents': { view: 'foicon', title: '정보공개 청구 내용 관리', admin: true },
+    'work-settings': { view: 'worksettings', title: '업무 설정(직원·권한)', admin: true },
     'my-records': { alias: 'records' }, 'all-records': { alias: 'records' },   // 예전 주소
     // 예전 업무 주소 → 정보공개 청구시스템(이 유형들은 그 안의 청구 유형으로 옮김)
     'average-wage': { alias: 'disclosure' }, 'hearing-loss': { alias: 'disclosure' },
@@ -19,7 +20,7 @@
   };
   TaeWorkspaces.list.forEach(function(w){ ROUTES[w.route] = { view: w.ready ? w.view : 'preparing', title: w.title, ws: w }; });
   // 상단 업무 메뉴: '홈' 다음에 업무 목록 순서대로(업무를 추가하면 메뉴도 자동으로 생김)
-  $('wsNav').outerHTML = TaeWorkspaces.list.map(function(w){
+  $('wsNav').outerHTML = TaeWorkspaces.list.filter(function(w){ return w.nav !== false; }).map(function(w){
     return '<a class="tab" href="#' + w.route + '" data-route="' + w.route + '">' + esc(w.nav || w.title) + '</a>';
   }).join('');
   function routeFromHash(){
@@ -45,7 +46,7 @@
   }
 
   TAEUI.onAuthLost = function(text){
-    me = null; if (TAEUI.clearIssue) TAEUI.clearIssue(); if (TAEUI.clearDisclosure) TAEUI.clearDisclosure(); if (TAEUI.clearFactsheet) TAEUI.clearFactsheet(); show('viewLogin'); msg('loginMsg', text || '다시 로그인해 주세요.');
+    me = null; TAEUI.me = null; if (TAEUI.clearWork) TAEUI.clearWork(); if (TAEUI.clearIssue) TAEUI.clearIssue(); if (TAEUI.clearDisclosure) TAEUI.clearDisclosure(); if (TAEUI.clearFactsheet) TAEUI.clearFactsheet(); show('viewLogin'); msg('loginMsg', text || '다시 로그인해 주세요.');
   };
 
   // ===== 로그인 =====
@@ -64,7 +65,7 @@
   });
 
   function enter(user){
-    me = user;
+    me = user; TAEUI.me = { id: user.id, role: user.role };
     if (user.mustChange) { openPw(true); return; }
     $('whoName').textContent = user.name;
     $('whoRole').textContent = '(' + user.role + ')';
@@ -75,8 +76,8 @@
     var old = !user.serverVersion || user.serverVersion < NEED_SERVER;
     $('serverNotice').hidden = !old;
     $('serverNotice').innerHTML = old ? (user.role === '관리자'
-      ? '<strong>서버 프로그램(Apps Script)이 예전 버전이에요.</strong>이대로는 정보공개 청구 팩스 수신처와 기본 청구 내용을 불러오거나 관리할 수 없어요. 구글 시트 → 확장 프로그램 → Apps Script에서 새 Code.gs로 바꾸고 <b>배포 → 배포 관리 → 연필 → 버전: 새 버전 → 배포</b>를 눌러 주세요.'
-      : '<strong>서버 프로그램이 예전 버전이에요.</strong>정보공개 청구 팩스 수신처와 기본 청구 내용을 불러올 수 없어요. 관리자에게 서버 업데이트를 요청해 주세요.') : '';
+      ? '<strong>서버 프로그램(Apps Script)이 예전 버전이에요.</strong>이대로는 사건관리·업무 대시보드·업무 설정을 쓸 수 없어요. 구글 시트 → 확장 프로그램 → Apps Script에서 새 Code.gs로 바꾸고 <b>배포 → 배포 관리 → 연필 → 버전: 새 버전 → 배포</b>를 눌러 주세요.'
+      : '<strong>서버 프로그램이 예전 버전이에요.</strong>사건관리·업무 대시보드를 쓸 수 없어요. 관리자에게 서버 업데이트를 요청해 주세요.') : '';
     show('viewApp');
     go(routeFromHash());   // 로그인하면 통합 업무시스템 메인 화면(주소에 다른 화면이 있으면 그 화면)
   }
@@ -111,7 +112,8 @@
   // ===== 로그아웃 =====
   async function logout(){
     try { await api('logout'); } catch(e){}
-    TAEUI.setSession(null); me = null;
+    TAEUI.setSession(null); me = null; TAEUI.me = null;
+    if (TAEUI.clearWork) TAEUI.clearWork();               // 사건 목록·상세(근로자·상병명)도 화면에서 지움
     if (TAEUI.clearIssue) TAEUI.clearIssue();
     if (TAEUI.clearDisclosure) TAEUI.clearDisclosure();   // 정보공개 청구 입력값·신분증도 지움
     if (TAEUI.clearFactsheet) TAEUI.clearFactsheet();     // 사실관계확인서 입력값도 지움
@@ -126,6 +128,9 @@
     if (ROUTES[route] && ROUTES[route].alias) route = ROUTES[route].alias;
     var r = ROUTES[route] || ROUTES.home;
     if (r.admin && (!me || me.role !== '관리자')) { route = 'home'; r = ROUTES.home; }
+    if (current === 'cases' && route !== 'cases' && TAEUI.workHasUnsaved && TAEUI.workHasUnsaved() && !confirm('사건에서 고친 내용을 저장하지 않았어요. 저장하지 않고 이동할까요?')) {
+      history.replaceState(null, '', '#cases'); return;
+    }
     current = route;
     if (location.hash !== '#' + route) history.replaceState(null, '', '#' + route);
     document.querySelectorAll('.tab[data-route]').forEach(function(t){
@@ -145,6 +150,9 @@
     if (r.view === 'factsheet' && TAEUI.factsheetOpen) TAEUI.factsheetOpen();   // 직종 자료는 처음 열 때 한 번 불러옴(입력값은 유지)
     if (r.view === 'foircp' && window.TaeFoiRcpAdmin) TaeFoiRcpAdmin.open();
     if (r.view === 'foicon' && window.TaeFoiConAdmin) TaeFoiConAdmin.open();
+    if (r.view === 'dashboard' && window.TaeWork) TaeWork.dashboard();
+    if (r.view === 'cases' && window.TaeWork) TaeWork.cases();
+    if (r.view === 'worksettings' && window.TaeWork) TaeWork.settings();
     if (r.view === 'records') TaeRecords.open(me);
     if (r.view === 'users') loadUsers();
     window.scrollTo(0, 0);

@@ -17,7 +17,7 @@
  */
 
 // 서버 코드 버전 — 화면이 이 값을 보고 '예전 서버' 안내를 띄움. Code.gs 를 바꿀 때마다 올림
-var SERVER_VERSION = '20261227';
+var SERVER_VERSION = '20261229';
 var SHEET_USERS = '계정';
 var SHEET_LOG = '발급기록';
 var USER_HEADERS = ['아이디', '이름', '역할', '상태', '솔트', '비밀번호해시', '비밀번호변경필요', '생성일', '마지막로그인'];
@@ -157,6 +157,7 @@ function setup() {
   var seeded = foiRcpSeed_();   // 정보공개 팩스 수신처 최초 105건(처음 한 번, 중복은 건너뜀)
   if (seeded) console.log('정보공개 팩스 수신처 최초 등록: 추가 ' + seeded.added + '건, 건너뜀 ' + seeded.skipped + '건');
   foiContentSheet_();   // 정보공개 기본 청구 내용(처음 한 번 기본값 4개 등록, 이미 있으면 그대로)
+  [SHEET_STAFF, SHEET_PERMS, SHEET_CASES, SHEET_CASE_HIST, SHEET_ACCESS].forEach(wmSheet_);   // 업무관리 시트(없으면 만듦, 있으면 그대로)
   var users = readUsers_();
   var hasAdmin = users.some(function (u) { return u.role === '관리자'; });
   if (hasAdmin) {
@@ -1231,4 +1232,412 @@ function appError_(message, code) {
 
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// =====================================================================
+// 업무관리(1·2단계): 직원 · 권한 · 사건 · 사건이력 · 조회기록
+//  - 설계: docs/업무관리_설계.md. 기존 시트·칸은 건드리지 않고 새 시트만 추가
+//  - 모든 API 는 auth_ 로 로그인 확인 + 권한 키를 서버에서 다시 검사(화면 숨김과 별개)
+//  - 조회 범위는 서버가 정함: 전체사건 권한이 없으면 수임자·수행자가 본인인 사건만
+//  - 근로자·상병명·연락처는 이력에 값 대신 '(변경됨)'만, 조회기록·오류 로그에는 개인정보를 남기지 않음
+// =====================================================================
+var SHEET_STAFF = '직원', SHEET_PERMS = '권한', SHEET_CASES = '사건', SHEET_CASE_HIST = '사건이력', SHEET_ACCESS = '조회기록';
+var STAFF_HEADERS = ['직원고유번호', '성명', '직급', '팀', '연결계정', '재직', '등록일시', '수정일시', '수정자'];
+var PERM_HEADERS = ['계정', '권한목록', '수정일시', '수정자'];
+// A~S: 전체사건 진행현황 > 사건총괄(백데이터)와 같은 순서(가져오기·내보내기 호환). T~ : 시스템 관리 칸
+var CASE_FIELDS = [
+  ['no', '연번'], ['owner', '사건 수임자'], ['worker', '근로자'], ['route', '수임경로'], ['contractDate', '수임일자'],
+  ['certDate', '제증명 발급일자'], ['terms', '약정조건'], ['kind', '사건종류'], ['diagnosis', '상병명'], ['performer', '사건 수행자'],
+  ['assignDate', '배정일자'], ['receiptDate', '접수일자'], ['injuryDate', '재해일자'], ['office', '관할'], ['officeContact', '지사 담당자 연락처'],
+  ['status', '진행상황'], ['note', '비고'], ['closeDate', '종결일자'], ['fee', '성공보수'],
+  ['ownerCode', '수임자코드'], ['performerCode', '수행자코드'], ['sourceId', '영업처ID'], ['createdBy', '등록자'], ['createdAt', '등록일시'],
+  ['updatedBy', '수정자'], ['updatedAt', '수정일시'], ['statusAt', '상태변경일시'], ['deleted', '삭제']
+];
+var CASE_HEADERS = CASE_FIELDS.map(function (f) { return f[1]; });
+var CI = {}; CASE_FIELDS.forEach(function (f, i) { CI[f[0]] = i; });
+var CASE_LABEL = {}; CASE_FIELDS.forEach(function (f) { CASE_LABEL[f[0]] = f[1]; });
+var CASE_HIST_HEADERS = ['일시', '사건번호', '계정', '이름', '구분', '항목', '이전값', '새값'];
+var ACCESS_HEADERS = ['일시', '계정', '동작', '대상', '건수'];
+var CASE_STATUS = ['접수전', '접수완료', '요양승인', '장해승인', '심사/재심사청구', '관리사건', '사건종결'];
+var CASE_DATE_FIELDS = ['contractDate', 'certDate', 'assignDate', 'receiptDate', 'injuryDate', 'closeDate'];
+var CASE_SENSITIVE = ['worker', 'diagnosis', 'officeContact'];   // 이력에 값을 남기지 않음, 목록 응답에서 뺌(근로자 제외)
+var CASE_GROUPS = {
+  basic: ['worker', 'route', 'contractDate', 'certDate', 'terms', 'kind', 'diagnosis', 'injuryDate'],   // 수임자
+  assign: ['performerCode', 'assignDate'],                                                               // 배정 권한
+  progress: ['receiptDate', 'status', 'office', 'officeContact', 'note', 'closeDate', 'fee']             // 수행자
+};
+var STAFF_POSITIONS = ['대표', '부대표', '노무사', '직원'];
+var PERMS = [
+  ['caseAll', '전체사건 조회'], ['caseOwn', '본인 사건 조회'], ['caseEdit', '사건 등록 및 수정'], ['caseAssign', '사건 배정'],
+  ['crm', '영업처 조회 및 수정'], ['perfAll', '전체성과 조회'], ['expWrite', '지출결의서 작성'], ['expApprove', '지출결의서 승인'], ['acct', '회계 조회 및 관리']
+];
+var PERM_KEYS = PERMS.map(function (p) { return p[0]; });
+var POSITION_PERMS = {
+  '대표': PERM_KEYS, '부대표': PERM_KEYS,
+  '노무사': ['caseOwn', 'caseEdit', 'crm', 'expWrite'],
+  '직원': ['caseOwn', 'caseEdit', 'expWrite']
+};
+
+ROUTES['work.me'] = workMe_;
+ROUTES['staff.list'] = staffList_;
+ROUTES['admin.staff.save'] = adminStaffSave_;
+ROUTES['admin.perms.list'] = adminPermsList_;
+ROUTES['admin.perms.save'] = adminPermsSave_;
+ROUTES['cases.list'] = casesList_;
+ROUTES['cases.get'] = casesGet_;
+ROUTES['cases.create'] = casesCreate_;
+ROUTES['cases.update'] = casesUpdate_;
+ROUTES['cases.delete'] = casesDelete_;
+ROUTES['cases.export'] = casesExport_;
+ROUTES['dashboard.summary'] = dashboardSummary_;
+
+function wmSheet_(name) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var map = {}; map[SHEET_STAFF] = STAFF_HEADERS; map[SHEET_PERMS] = PERM_HEADERS; map[SHEET_CASES] = CASE_HEADERS;
+  map[SHEET_CASE_HIST] = CASE_HIST_HEADERS; map[SHEET_ACCESS] = ACCESS_HEADERS;
+  var sh = ensureSheet_(ss, name, map[name]);
+  if (name === SHEET_CASES || name === SHEET_STAFF) {   // 번호·날짜·전화번호가 숫자로 바뀌지 않게 글자 서식
+    if (sh.getRange(1, 1).getNote() !== 'text') { sh.getRange(1, 1, sh.getMaxRows(), map[name].length).setNumberFormat('@'); sh.getRange(1, 1).setNote('text'); }
+  }
+  return sh;
+}
+function wmRows_(name, width) {
+  var sh = wmSheet_(name), n = sh.getLastRow() - 1;
+  return n < 1 ? [] : sh.getRange(2, 1, n, width).getValues();
+}
+function cell_(v) { return v instanceof Date ? Utilities.formatDate(v, 'Asia/Seoul', 'yyyy-MM-dd') : String(v === null || v === undefined ? '' : v); }
+function plain_(v) { return String(v || '').replace(/^'/, ''); }
+/** 수정 표시(동시 수정 감지용): 한국시간 + 밀리초 + 난수 — 같은 분에 두 번 고쳐도 다름 */
+function stamp_() {
+  var d = new Date();
+  return Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss') + '.' + ('00' + d.getMilliseconds()).slice(-3) + Math.floor(Math.random() * 90 + 10);
+}
+
+// ----- 직원 · 권한 -----
+function readStaff_() {
+  return wmRows_(SHEET_STAFF, STAFF_HEADERS.length).map(function (r, i) {
+    return { row: i + 2, code: plain_(cell_(r[0])).toUpperCase(), name: plain_(cell_(r[1])), position: cell_(r[2]), team: plain_(cell_(r[3])),
+             account: cell_(r[4]).toLowerCase(), active: cell_(r[5]) !== '퇴사' };
+  }).filter(function (s) { return s.code; });
+}
+function readPerms_() {
+  var out = {};
+  wmRows_(SHEET_PERMS, PERM_HEADERS.length).forEach(function (r) {
+    var id = cell_(r[0]).toLowerCase(); if (!id) return;
+    out[id] = cell_(r[1]).split(',').map(function (s) { return s.trim(); }).filter(function (k) { return PERM_KEYS.indexOf(k) >= 0; });
+  });
+  return out;
+}
+/** 로그인 계정 → 업무관리 정보(연결된 직원, 권한 목록) */
+function workCtx_(user) {
+  var staff = readStaff_().filter(function (s) { return s.account === user.id && s.active; })[0] || null;
+  var explicit = readPerms_()[user.id];
+  var perms = user.role === '관리자' ? PERM_KEYS.slice() : explicit ? explicit : staff ? (POSITION_PERMS[staff.position] || POSITION_PERMS['직원']).slice() : [];
+  return { user: user, staff: staff, perms: perms, has: function (k) { return perms.indexOf(k) >= 0; } };
+}
+function need_(ctx, key) {
+  if (!ctx.has(key)) throw appError_('이 작업을 할 권한이 없어요. 관리자에게 권한을 요청해 주세요.', 'FORBIDDEN');
+}
+function workMe_(req) {
+  var ctx = workCtx_(auth_(req));
+  return { staff: ctx.staff && { code: ctx.staff.code, name: ctx.staff.name, position: ctx.staff.position, team: ctx.staff.team },
+           perms: ctx.perms, permList: PERMS, statuses: CASE_STATUS, positions: STAFF_POSITIONS };
+}
+/** 직원 목록(수임자·수행자 고르기용) — 사건 권한이 있는 사람만 */
+function staffList_(req) {
+  var ctx = workCtx_(auth_(req));
+  if (!ctx.has('caseOwn') && !ctx.has('caseAll') && ctx.user.role !== '관리자') need_(ctx, 'caseOwn');
+  var admin = ctx.user.role === '관리자';
+  return { staff: readStaff_().map(function (s) {
+    var o = { code: s.code, name: s.name, position: s.position, team: s.team, active: s.active };
+    if (admin) o.account = s.account;
+    return o;
+  }) };
+}
+function adminStaffSave_(req) {
+  var me = auth_(req, { admin: true });
+  var code = String(req.code || '').trim().toUpperCase();
+  if (!/^[A-Z]{2,6}\d{2,5}$/.test(code)) throw appError_('직원 고유번호는 영문 2~6자 + 숫자 2~5자로 적어 주세요(예: TAE001).');
+  var name = safe_(req.name, 30); if (!name) throw appError_('성명을 입력해 주세요.');
+  var position = STAFF_POSITIONS.indexOf(req.position) >= 0 ? req.position : '직원';
+  var team = safe_(req.team, 30), account = cleanId_(req.account), active = req.active === false ? '퇴사' : '재직';
+  if (account && !findUser_(account)) throw appError_('연결할 계정(' + account + ')이 없어요. 직원 계정 관리에서 먼저 만들어 주세요.');
+  withLock_(function () {
+    var list = readStaff_(), cur = list.filter(function (s) { return s.code === code; })[0];
+    if (req.isNew && cur) throw appError_('이미 있는 직원 고유번호예요.');
+    if (!req.isNew && !cur) throw appError_('없는 직원이에요.');
+    if (account && list.some(function (s) { return s.account === account && s.code !== code && s.active; })) throw appError_('그 계정은 이미 다른 직원과 연결돼 있어요.');
+    var sh = wmSheet_(SHEET_STAFF), now = kstNow_();
+    var row = [code, name, position, team, account, active, cur ? sh.getRange(cur.row, 7).getValue() : now, now, me.id];
+    if (cur) sh.getRange(cur.row, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+  });
+  return { ok: true };
+}
+function adminPermsList_(req) {
+  auth_(req, { admin: true });
+  var perms = readPerms_(), staff = readStaff_();
+  return { permList: PERMS, positions: POSITION_PERMS, accounts: readUsers_().map(function (u) {
+    var s = staff.filter(function (x) { return x.account === u.id && x.active; })[0];
+    return { id: u.id, name: u.name, role: u.role, status: u.status, staff: s ? { code: s.code, name: s.name, position: s.position } : null,
+             custom: perms[u.id] || null, effective: workCtx_(u).perms };
+  }) };
+}
+function adminPermsSave_(req) {
+  var me = auth_(req, { admin: true });
+  var id = cleanId_(req.id); if (!findUser_(id)) throw appError_('없는 계정이에요.');
+  var reset = req.reset === true;
+  var list = (req.perms || []).filter(function (k) { return PERM_KEYS.indexOf(k) >= 0; });
+  withLock_(function () {
+    var sh = wmSheet_(SHEET_PERMS), rows = wmRows_(SHEET_PERMS, PERM_HEADERS.length), at = -1;
+    rows.forEach(function (r, i) { if (cell_(r[0]).toLowerCase() === id) at = i + 2; });
+    if (reset) { if (at > 0) sh.deleteRow(at); return; }   // 직급 기본값으로 되돌림
+    var row = [id, list.join(','), kstNow_(), me.id];
+    if (at > 0) sh.getRange(at, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+  });
+  return { ok: true };
+}
+
+// ----- 사건 -----
+function caseObj_(r, i) {
+  var o = { row: i + 2 };
+  CASE_FIELDS.forEach(function (f, k) { o[f[0]] = plain_(cell_(r[k])); });
+  o.ownerCode = o.ownerCode.toUpperCase(); o.performerCode = o.performerCode.toUpperCase();
+  return o;
+}
+function readCases_(withDeleted) {
+  return wmRows_(SHEET_CASES, CASE_HEADERS.length).map(caseObj_).filter(function (c) { return c.no && (withDeleted || c.deleted !== 'Y'); });
+}
+function isMine_(ctx, c) {
+  if (!ctx.staff) return false;
+  var code = ctx.staff.code, nm = ctx.staff.name;
+  return { owner: c.ownerCode ? c.ownerCode === code : c.owner === nm, performer: c.performerCode ? c.performerCode === code : (!!c.performer && c.performer === nm) };
+}
+function canView_(ctx, c) {
+  if (ctx.has('caseAll')) return true;
+  if (!ctx.has('caseOwn')) return false;
+  var m = isMine_(ctx, c); return m.owner || m.performer;
+}
+/** 이 사람이 이 사건에서 고칠 수 있는 항목 묶음 */
+function editGroups_(ctx, c) {
+  var g = [], m = isMine_(ctx, c), manager = ctx.has('caseAll') && ctx.has('caseEdit');
+  if (ctx.has('caseEdit') && (m.owner || manager)) g.push('basic');
+  if (ctx.has('caseAssign')) g.push('assign');
+  if (ctx.has('caseEdit') && (m.performer || manager)) g.push('progress');
+  return g;
+}
+function casePublic_(ctx, c, full) {
+  var o = {};
+  CASE_FIELDS.forEach(function (f) { if (f[0] !== 'deleted') o[f[0]] = c[f[0]]; });
+  if (!full) { delete o.diagnosis; delete o.officeContact; }   // 목록에는 상병명·연락처를 보내지 않음
+  var m = isMine_(ctx, c); o.mine = { owner: m.owner, performer: m.performer };
+  o.canEdit = editGroups_(ctx, c);
+  return o;
+}
+function access_(ctx, action, target, count) {
+  try { wmSheet_(SHEET_ACCESS).appendRow([new Date(), ctx.user.id, action, String(target || '').slice(0, 120), count || '']); } catch (e) { /* 기록 실패로 업무를 막지 않음 */ }
+}
+function caseFilter_(ctx, cases, q) {
+  q = q || {};
+  var scope = q.scope || (ctx.has('caseAll') ? 'all' : 'mine');
+  if (scope === 'all' && !ctx.has('caseAll')) scope = 'mine';
+  if (!ctx.has('caseAll') && !ctx.has('caseOwn')) need_(ctx, 'caseOwn');
+  var text = String(q.text || '').replace(/\s+/g, '').toLowerCase();
+  return cases.filter(function (c) {
+    if (!canView_(ctx, c)) return false;
+    var m = isMine_(ctx, c), closed = c.status === '사건종결';
+    if (scope === 'mine' && !(m.owner || m.performer)) return false;
+    if (scope === 'mineOwner' && !m.owner) return false;
+    if (scope === 'minePerformer' && !m.performer) return false;
+    if (scope === 'mineBoth' && !(m.owner && m.performer)) return false;
+    if (scope === 'mineOpen' && (!(m.owner || m.performer) || closed)) return false;
+    if (scope === 'mineClosed' && (!(m.owner || m.performer) || !closed)) return false;
+    if (q.ownerCode && c.ownerCode !== String(q.ownerCode).toUpperCase()) return false;
+    if (q.performerCode && c.performerCode !== String(q.performerCode).toUpperCase()) return false;
+    if (q.kind && c.kind !== q.kind) return false;
+    if (q.status && (q.status === '진행중' ? (closed || c.status === '접수전' || !c.status) : (c.status || '접수전') !== q.status)) return false;
+    if (q.from && (!c.contractDate || c.contractDate < q.from)) return false;
+    if (q.to && (!c.contractDate || c.contractDate > q.to)) return false;
+    if (text) {
+      var hay = [c.no, c.worker, c.owner, c.performer, c.kind, c.route, c.office, c.note].join('|').replace(/\s+/g, '').toLowerCase();
+      if (hay.indexOf(text) < 0) return false;
+    }
+    return true;
+  });
+}
+function caseSort_(list) {   // 진행상황 순서 → 수임일자 최신 → 번호
+  return list.sort(function (a, b) {
+    var sa = CASE_STATUS.indexOf(a.status || '접수전'), sb = CASE_STATUS.indexOf(b.status || '접수전');
+    if (sa !== sb) return (sa < 0 ? 99 : sa) - (sb < 0 ? 99 : sb);
+    if (a.contractDate !== b.contractDate) return a.contractDate < b.contractDate ? 1 : -1;
+    return a.no < b.no ? 1 : -1;
+  });
+}
+function casesList_(req) {
+  var ctx = workCtx_(auth_(req));
+  var all = caseFilter_(ctx, readCases_(), req.q), size = Math.min(Math.max(Number(req.size) || 50, 10), 200), offset = Math.max(Number(req.offset) || 0, 0);
+  caseSort_(all);
+  var kinds = {}; readCases_().forEach(function (c) { if (c.kind && canView_(ctx, c)) kinds[c.kind] = 1; });
+  access_(ctx, '사건목록', (req.q && req.q.scope) || '', all.length);
+  return { rows: all.slice(offset, offset + size).map(function (c) { return casePublic_(ctx, c, false); }), total: all.length, offset: offset, size: size,
+           kinds: Object.keys(kinds).sort(), canCreate: ctx.has('caseEdit'), canAssign: ctx.has('caseAssign'), canAll: ctx.has('caseAll') };
+}
+function caseFind_(no) {
+  no = String(no || '').trim();
+  var list = readCases_(true);
+  for (var i = 0; i < list.length; i++) if (list[i].no === no && list[i].deleted !== 'Y') return list[i];
+  return null;
+}
+function casesGet_(req) {
+  var ctx = workCtx_(auth_(req));
+  var c = caseFind_(req.no);
+  if (!c || !canView_(ctx, c)) throw appError_('없는 사건이거나 볼 권한이 없어요.');
+  access_(ctx, '사건상세', c.no, 1);
+  var hist = wmRows_(SHEET_CASE_HIST, CASE_HIST_HEADERS.length).filter(function (r) { return cell_(r[1]) === c.no; }).map(function (r) {
+    return { at: r[0] instanceof Date ? Utilities.formatDate(r[0], 'Asia/Seoul', 'yyyy-MM-dd HH:mm') : cell_(r[0]), by: cell_(r[3]) || cell_(r[2]), type: cell_(r[4]),
+             field: cell_(r[5]), before: plain_(cell_(r[6])), after: plain_(cell_(r[7])) };
+  }).reverse();
+  return { item: casePublic_(ctx, c, true), history: hist };
+}
+function cleanCaseValue_(k, v) {
+  v = String(v === undefined || v === null ? '' : v).trim();
+  if (CASE_DATE_FIELDS.indexOf(k) >= 0) {
+    if (!v) return '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw appError_(CASE_LABEL[k] + '는 날짜(YYYY-MM-DD)로 적어 주세요.');
+    return v;
+  }
+  if (k === 'status') { if (!v) return '접수전'; if (CASE_STATUS.indexOf(v) < 0) throw appError_('진행상황 값이 올바르지 않아요.'); return v; }
+  if (k === 'fee') { var d = v.replace(/[,\s원]/g, ''); if (d && !/^\d{1,12}$/.test(d)) throw appError_('성공보수는 숫자(원)로 적어 주세요.'); return d; }
+  var max = k === 'note' ? 1000 : k === 'diagnosis' ? 300 : 120;
+  return safe_(v, max);
+}
+function staffByCode_(code) { code = String(code || '').toUpperCase(); return readStaff_().filter(function (s) { return s.code === code; })[0] || null; }
+function nextCaseNo_(code, date) {
+  var yy = String(date || kstToday_()).slice(2, 4), prefix = code + '-' + yy + '-', max = 0;
+  readCases_(true).forEach(function (c) {
+    if (c.no.indexOf(prefix) === 0) { var n = Number(c.no.slice(prefix.length)); if (n > max) max = n; }
+  });
+  var seq = String(max + 1); while (seq.length < 3) seq = '0' + seq;
+  return prefix + seq;
+}
+function histRows_(no, ctx, type, field, before, after) {
+  var sens = CASE_SENSITIVE.indexOf(field) >= 0;
+  return [new Date(), no, ctx.user.id, ctx.staff ? ctx.staff.name : ctx.user.name, type, CASE_LABEL[field] || field,
+          sens ? (before ? '(변경됨)' : '') : safe_(before, 200), sens ? (after ? '(변경됨)' : '') : safe_(after, 200)];
+}
+function casesCreate_(req) {
+  var ctx = workCtx_(auth_(req));
+  need_(ctx, 'caseEdit');
+  var d = req.item || {}, manager = ctx.has('caseAll');
+  var ownerCode = String(d.ownerCode || (ctx.staff && ctx.staff.code) || '').toUpperCase();
+  if (!ownerCode) throw appError_('이 계정은 직원과 연결돼 있지 않아 사건을 등록할 수 없어요. 관리자 설정에서 직원과 계정을 연결해 주세요.');
+  if (!manager && (!ctx.staff || ownerCode !== ctx.staff.code)) throw appError_('수임자는 본인만 지정할 수 있어요.');
+  var owner = staffByCode_(ownerCode); if (!owner) throw appError_('수임자(직원 고유번호 ' + ownerCode + ')가 직원 목록에 없어요.');
+  var row = CASE_HEADERS.map(function () { return ''; });
+  CASE_GROUPS.basic.forEach(function (k) { row[CI[k]] = cleanCaseValue_(k, d[k]); });
+  if (!row[CI.worker]) throw appError_('근로자 성명을 입력해 주세요.');
+  ['note'].forEach(function (k) { row[CI[k]] = cleanCaseValue_(k, d[k]); });
+  row[CI.status] = '접수전';
+  if (d.performerCode) {
+    if (!ctx.has('caseAssign')) throw appError_('수행자 배정은 배정 권한이 있는 사람만 할 수 있어요.');
+    var p = staffByCode_(d.performerCode); if (!p) throw appError_('수행자가 직원 목록에 없어요.');
+    row[CI.performerCode] = p.code; row[CI.performer] = p.name; row[CI.assignDate] = cleanCaseValue_('assignDate', d.assignDate) || kstToday_();
+  }
+  row[CI.owner] = owner.name; row[CI.ownerCode] = owner.code;
+  var now = stamp_();
+  row[CI.createdBy] = ctx.user.id; row[CI.createdAt] = now; row[CI.updatedBy] = ctx.user.id; row[CI.updatedAt] = now; row[CI.statusAt] = now;
+  var no;
+  withLock_(function () {
+    no = nextCaseNo_(owner.code, row[CI.contractDate]);
+    row[CI.no] = no;
+    wmSheet_(SHEET_CASES).appendRow(row.map(function (v) { return v === '' ? '' : String(v); }));
+    var h = wmSheet_(SHEET_CASE_HIST);
+    h.appendRow(histRows_(no, ctx, '등록', 'no', '', no));
+    if (row[CI.performerCode]) h.appendRow(histRows_(no, ctx, '배정', 'performer', '', row[CI.performer]));
+  });
+  return { no: no };
+}
+function casesUpdate_(req) {
+  var ctx = workCtx_(auth_(req));
+  var changes = req.changes || {}, rows = [], result;
+  withLock_(function () {
+    var c = caseFind_(req.no);
+    if (!c || !canView_(ctx, c)) throw appError_('없는 사건이거나 볼 권한이 없어요.');
+    if (req.updatedAt && c.updatedAt && req.updatedAt !== c.updatedAt) throw appError_('다른 사람이 먼저 이 사건을 고쳤어요. 새로 불러온 뒤 다시 고쳐 주세요.', 'CONFLICT');
+    var groups = editGroups_(ctx, c), allowed = {};
+    groups.forEach(function (g) { CASE_GROUPS[g].forEach(function (k) { allowed[k] = 1; }); });
+    var next = {}, any = false;
+    Object.keys(changes).forEach(function (k) {
+      if (!CASE_LABEL[k] || ['no', 'owner', 'ownerCode', 'performer', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'statusAt', 'deleted', 'sourceId'].indexOf(k) >= 0) throw appError_('바꿀 수 없는 항목이에요: ' + (CASE_LABEL[k] || k));
+      if (!allowed[k]) throw appError_('「' + (k === 'performerCode' ? '사건 수행자' : CASE_LABEL[k]) + '」은(는) 고칠 권한이 없어요.', 'FORBIDDEN');
+      var v;
+      if (k === 'performerCode') {
+        var code = String(changes[k] || '').toUpperCase(), p = code ? staffByCode_(code) : null;
+        if (code && !p) throw appError_('수행자가 직원 목록에 없어요.');
+        if (code === c.performerCode) return;
+        next.performerCode = code; next.performer = p ? p.name : '';
+        rows.push(histRows_(c.no, ctx, '배정', 'performer', c.performer, next.performer));
+        any = true; return;
+      }
+      v = cleanCaseValue_(k, changes[k]);
+      if (k === 'worker' && !v) throw appError_('근로자 성명은 비울 수 없어요.');
+      if (v === c[k]) return;
+      next[k] = v; any = true;
+      rows.push(histRows_(c.no, ctx, k === 'status' ? '상태변경' : '수정', k, c[k], v));
+    });
+    if (next.performerCode && !c.assignDate && changes.assignDate === undefined) {   // 처음 배정하면 배정일자를 오늘로
+      next.assignDate = kstToday_(); rows.push(histRows_(c.no, ctx, '배정', 'assignDate', '', next.assignDate));
+    }
+    if (!any) { result = { item: casePublic_(ctx, c, true), changed: 0 }; return; }
+    var now = stamp_();
+    next.updatedBy = ctx.user.id; next.updatedAt = now;
+    if (next.status !== undefined) next.statusAt = now;
+    var sh = wmSheet_(SHEET_CASES);
+    Object.keys(next).forEach(function (k) { sh.getRange(c.row, CI[k] + 1).setValue(next[k]); c[k] = next[k]; });
+    var h = wmSheet_(SHEET_CASE_HIST); rows.forEach(function (r) { h.appendRow(r); });
+    result = { item: casePublic_(ctx, c, true), changed: rows.length };
+  });
+  return result;
+}
+function casesDelete_(req) {
+  var ctx = workCtx_(auth_(req));
+  if (ctx.user.role !== '관리자') throw appError_('사건 삭제는 관리자만 할 수 있어요.', 'FORBIDDEN');
+  withLock_(function () {
+    var c = caseFind_(req.no); if (!c) throw appError_('없는 사건이에요.');
+    var sh = wmSheet_(SHEET_CASES);
+    sh.getRange(c.row, CI.deleted + 1).setValue('Y'); sh.getRange(c.row, CI.updatedBy + 1).setValue(ctx.user.id); sh.getRange(c.row, CI.updatedAt + 1).setValue(stamp_());
+    wmSheet_(SHEET_CASE_HIST).appendRow(histRows_(c.no, ctx, '삭제', 'deleted', '', 'Y'));
+  });
+  return { ok: true };
+}
+/** 엑셀 내려받기용: 지금 조건에 맞는(볼 수 있는) 사건 전체의 A~S열 */
+function casesExport_(req) {
+  var ctx = workCtx_(auth_(req));
+  var list = caseSort_(caseFilter_(ctx, readCases_(), req.q));
+  access_(ctx, '사건엑셀', (req.q && req.q.scope) || '', list.length);
+  return { headers: CASE_HEADERS.slice(0, 19), rows: list.map(function (c) { return CASE_FIELDS.slice(0, 19).map(function (f) { return c[f[0]]; }); }) };
+}
+function dashboardSummary_(req) {
+  var ctx = workCtx_(auth_(req));
+  var month = kstToday_().slice(0, 7), cases = readCases_();
+  function count(list) {
+    var o = { total: list.length, before: 0, open: 0, closed: 0, monthContract: 0, byStatus: {} };
+    CASE_STATUS.forEach(function (s) { o.byStatus[s] = 0; });
+    list.forEach(function (c) {
+      var s = c.status || '접수전'; o.byStatus[s] = (o.byStatus[s] || 0) + 1;
+      if (s === '접수전') o.before++; else if (s === '사건종결') o.closed++; else o.open++;
+      if ((c.contractDate || '').slice(0, 7) === month) o.monthContract++;
+    });
+    return o;
+  }
+  var mine = ctx.staff ? cases.filter(function (c) { var m = isMine_(ctx, c); return m.owner || m.performer; }) : [];
+  var out = { month: month, staff: ctx.staff && { code: ctx.staff.code, name: ctx.staff.name }, perms: ctx.perms, mine: null, all: null };
+  if (ctx.has('caseOwn') || ctx.has('caseAll')) {
+    out.mine = count(mine);
+    out.mine.owner = mine.filter(function (c) { return isMine_(ctx, c).owner; }).length;
+    out.mine.performer = mine.filter(function (c) { return isMine_(ctx, c).performer; }).length;
+    out.mine.monthContract = mine.filter(function (c) { return isMine_(ctx, c).owner && (c.contractDate || '').slice(0, 7) === month; }).length;
+    out.recent = caseSort_(mine.filter(function (c) { return c.status !== '사건종결'; })).slice(0, 8).map(function (c) { return casePublic_(ctx, c, false); });
+  }
+  if (ctx.has('caseAll')) out.all = count(cases);
+  return out;
 }

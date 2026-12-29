@@ -12,17 +12,36 @@
   'use strict';
   // 평균임금·난청·근골격계·진폐는 '정보공개 청구시스템' 안의 청구 유형으로 옮겼습니다(assets/disclosure-config.js).
   // 예전 주소(#average-wage 등)는 app.js 에서 정보공개 청구 화면으로 이어 줍니다.
+  // group: work(업무관리) · auto(산재 업무 자동화). nav: false 면 상단 메뉴에는 넣지 않고 홈 카드에만 표시
   var WORKSPACES = [
-    { route: 'insurance', view: 'write', title: '4대보험 청구시스템', nav: '4대보험 청구', icon: 'shield', ready: true,
+    { route: 'dashboard', view: 'dashboard', group: 'work', title: '업무 대시보드', nav: '대시보드', icon: 'gauge', ready: true,
+      desc: '내 수임·수행 사건, 접수 전·진행 중·종결 건수, 당월 수임 실적을 한눈에(관리자는 법인 전체)' },
+    { route: 'cases', view: 'cases', group: 'work', title: '사건관리', nav: '사건관리', icon: 'folder', ready: true,
+      desc: '전체사건 진행현황과 나의 사건 — 등록·배정·진행상황·검색·필터·엑셀 다운로드' },
+    { route: 'crm', group: 'work', title: '영업처 관리', nav: false, icon: 'users', ready: false,
+      desc: '명단 총괄 기반 영업처·연락 이력·소개 사건 실적' },
+    { route: 'sales', group: 'work', title: '영업활동 관리', nav: false, icon: 'calendar', ready: false,
+      desc: '일일 영업 보고와 월별 캘린더' },
+    { route: 'performance', group: 'work', title: '성과관리', nav: false, icon: 'chart', ready: false,
+      desc: '수임·배정·성공보수 자동집계(일·월·연, 직원·팀·법인)' },
+    { route: 'expense', group: 'work', title: '지출 및 회계관리', nav: false, icon: 'receipt', ready: false,
+      desc: '지출결의서 작성·증빙 첨부·전자결재·월별 정산' },
+    { route: 'insurance', view: 'write', group: 'auto', title: '4대보험 청구시스템', nav: '4대보험 청구', icon: 'shield', ready: true,
       desc: '위임자·수임자 정보로 국민연금·세무서·근로복지공단 서류를 자동 작성하고 미리보기·다운로드' },
-    { route: 'disclosure', view: 'disclosure', title: '정보공개 청구시스템', nav: '정보공개 청구', icon: 'document', ready: true,
+    { route: 'disclosure', view: 'disclosure', group: 'auto', title: '정보공개 청구시스템', nav: '정보공개 청구', icon: 'document', ready: true,
       desc: '일반산재·근골격계, 평균임금, 난청, 진폐 정보공개 청구 — 위임자·수임자 정보로 유형별 청구서 작성' },
-    { route: 'factsheet', view: 'factsheet', title: '직종별 사실관계확인서', nav: '사실관계확인서', icon: 'clipboard', ready: true,
+    { route: 'factsheet', view: 'factsheet', group: 'auto', title: '직종별 사실관계확인서', nav: '사실관계확인서', icon: 'clipboard', ready: true,
       desc: '직종을 고르면 근무내용·작업 공정·작업사진이 원본대로 채워지는 근로복지공단 사실관계 확인서 작성·PDF' }
   ];
 
   // 업무 카드 아이콘(선 그림 SVG — 원래 프로그램의 templates/workspaces/_icons.html 과 같음)
   var ICONS = {
+    gauge: '<path d="M4 15a8 8 0 0 1 16 0"/><path d="M12 15l4-5"/><circle cx="12" cy="15" r="1.2"/><path d="M4 19h16"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8"/>',
+    users: '<circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5"/><path d="M16 5a3 3 0 0 1 0 6"/><path d="M18 14c2 .5 3 2.5 3 5"/>',
+    calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/><path d="M8 14h2M12 14h2M8 17h2"/>',
+    chart: '<path d="M4 20h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/>',
+    receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
     clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 11l1.5 1.5L13 10"/><path d="M9 16h6"/>',
     document: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
     shield: '<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
@@ -38,8 +57,15 @@
   function esc(s){ var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
 
   /** 메인 화면 카드 그리기. busy(route) 가 true 면 '작성 중' 표시 */
+  var GROUPS = [['work', '업무관리'], ['auto', '산재 업무 자동화 프로그램']];
   function renderHome(el, busy){
-    el.innerHTML = WORKSPACES.map(function(w){
+    el.innerHTML = GROUPS.map(function(g){
+      var items = WORKSPACES.filter(function(w){ return (w.group || 'auto') === g[0]; });
+      return '<li class="ws-group"><h2 class="ws-group-title">' + esc(g[1]) + '</h2><ul class="ws-grid">' + cards(items, busy) + '</ul></li>';
+    }).join('');
+  }
+  function cards(list, busy){
+    return list.map(function(w){
       var badge = w.ready ? '<span class="ws-badge ok">사용 가능</span>' : '<span class="ws-badge warn">준비 중</span>';
       var doing = busy && busy(w.route) ? '<span class="ws-badge doing">작성 중인 서류 있음</span>' : '';
       return '<li><a class="ws-card' + (w.ready ? '' : ' is-preparing') + '" href="#' + w.route + '">' +
