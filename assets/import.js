@@ -210,6 +210,10 @@
         if (!line.some(function(c){ return String(c || '').trim(); })) { skipped.empty++; continue; }
         if (line.slice(0, 4).some(function(c){ return SUMMARY_ROW.test(String(c || '').trim()); })) { skipped.summary++; continue; }
         if (line.filter(function(c, i){ return String(c || '').trim() && norm(c) === hnorm[i]; }).length >= 3) { skipped.header++; continue; }   // 중간에 다시 나온 제목 줄
+        var filled = line.map(function(c){ return String(c || '').trim(); }).filter(Boolean), uniq = {};
+        filled.forEach(function(c){ uniq[c] = 1; });
+        if (filled.length >= 5 && Object.keys(uniq).length <= 3 && !filled.some(function(c){ return /\d/.test(c); })) { skipped.header++; continue; }   // 「수임자 수임자 … 수행자」 같은 묶음 제목 줄
+        if (S.target === 'expenses' && filled.some(function(c){ return /^\[\s*증빙\s*#?\s*\d+\s*\]/.test(c); })) { skipped.evidence = (skipped.evidence || 0) + 1; continue; }   // 결의서 아래 영수증 칸 제목
         if (!wide && content.length && content.every(function(f){ var i = idx[S.mapping[f[0]].header]; return i === undefined || !String(line[i] || '').trim(); })) { skipped.empty++; continue; }
         var o = { _src: tab.label + ' ' + (r + 1) + '행' };
         t.fields.forEach(function(f){
@@ -220,6 +224,11 @@
           else if (m.type === 'nameIn') o[f[0]] = staffIn(where);
           else if (m.type === 'monthIn') o[f[0]] = monthIn(where);
         });
+        Object.keys(o).forEach(function(k){ if (typeof o[k] === 'string' && /^\d{4}[\/.\-]\d{1,2}[\/.\-]\d{1,2}[\/.]$/.test(o[k].trim())) o[k] = o[k].trim().slice(0, -1); });   // 「2024/12/6/」
+        if (S.target === 'expenses' && !String(o.month || '').trim() && !/^\d{4}[-.\/]\d{1,2}[-.\/]\d{1,2}$/.test(String(o.date || '').trim())) o.month = monthIn(where);   // 「2026/11/01~30」 → 파일 이름의 월
+        if (S.target === 'clients' && !String(o.company || '').trim()) {
+          if (String(o.contact || '').trim() || String(o.phone || '').trim()) { o.company = '(업체명 미기재)'; skipped.noCompany = (skipped.noCompany || 0) + 1; }   // 담당자·전화번호만 있는 줄도 빠뜨리지 않음
+        }
         if (S.target === 'expenses') { o.srcKey = (tab.fileId || tab.file || 'upload') + '|' + tab.tab; o.srcName = tab.file ? tab.file + (tab.multi ? ' › ' + tab.tab : '') : tab.tab; o.srcFileId = tab.fileId || ''; }
         if (wide) {   // 가로형: 날짜 칸 하나 = 활동 1건
           var any = false;
@@ -617,11 +626,13 @@
   function autoNote(st){
     var sm = st.report.summary, n = [];
     if (st.target === 'cases') { n.push('성공보수 합계 ' + sm.feeSum.toLocaleString('ko-KR') + '원'); var uk = Object.keys(sm.unknownStaff || {}); if (uk.length) n.push('직원 목록에 없는 이름: ' + uk.join(', ')); }
-    if (st.target === 'staff') n.push('직급은 등록 뒤 업무 설정에서 지정');
+    if (st.target === 'staff') { n.push('직급은 등록 뒤 업무 설정에서 지정'); if (st.built.filled) n.push('이름이 빈 직원을 다른 원본의 탭 이름으로 채움: ' + st.built.filled.join(', ')); if (sm.counts.conflict) n.push('「내용 다름」은 시스템에 이미 있는 직원 — 기존 정보 유지'); }
     if (st.target === 'clients') n.push('중복 후보 ' + sm.dupCount + '건(지우지 않음)');
     if (st.target === 'acts') n.push('유형별 ' + Object.keys(sm.byType).map(function(k){ return k + ' ' + sm.byType[k]; }).join(', '));
     if (st.target === 'expenses') n.push('결의서 ' + sm.sheets + '장 · 영수증 연결 ' + sm.evidenceLinked + '개' + (sm.evidenceUnlinked ? ' · 미연결 ' + sm.evidenceUnlinked : ''));
     if (st.skipped) n.push('빈 줄·합계·제목 반복 ' + st.skipped + '줄 제외');
+    if (st.built.skipped.noCompany) n.push('업체명 없이 담당자·전화번호만 있는 ' + st.built.skipped.noCompany + '줄은 「(업체명 미기재)」로 등록');
+    if (st.built.skipped.evidence) n.push('영수증 칸 제목 ' + st.built.skipped.evidence + '줄 제외(영수증 그림은 원본 결의서 파일 링크로 연결)');
     var fx = (st.tabs || []).filter(function(x){ return (x.formulaCols || []).some(function(c){ return c.fns && c.fns.length; }); }).length;
     if (fx) n.push('수식으로 채운 칸이 있는 탭 ' + fx + '개(보이는 값으로 읽음)');
     return n.join(' · ');
@@ -663,13 +674,19 @@
     S.busy = 'auto-check'; S.auto.config = cfg; S.auto.steps = null; S.auto.after = null; render();
     try { await api('import.config.save', { config: cfg }); } catch (err) { S.busy = ''; render(); showMsg('impAutoMsg', err.message); return; }
     infoCache = {};
-    var steps = [], extraStaff = [];
+    var steps = [], extraStaff = [], reads = [], hints = {};
+    for (var j = 0; j < AUTO_STEPS.length; j++) {   // 먼저 모두 읽기(직원 이름이 빈 경우 다른 원본의 탭 이름 「조수정(TAE007)」으로 채우기 위해)
+      var sj = AUTO_STEPS[j], pj = $('impAutoProg'); if (pj) pj.textContent = (j + 1) + '/' + AUTO_STEPS.length + ' ' + sj.title + ' 읽는 중…';
+      if (!cfg[sj.src]) { reads.push({ error: '원본 주소가 비어 있어 건너뜀' }); continue; }
+      try { var g = await autoReadTabs(sj, cfg[sj.src]); reads.push({ got: g }); g.tabs.forEach(function(x){ var m = String(x.tab || '').match(/([가-힣]{2,5})\s*\(\s*([A-Za-z]{2,6}\d{2,5})\s*\)\s*$/); if (m) hints[m[2].toUpperCase()] = m[1]; }); }
+      catch (err) { reads.push({ error: err.message }); }
+    }
     for (var i = 0; i < AUTO_STEPS.length; i++) {
-      var st = AUTO_STEPS[i], url = cfg[st.src], res = { target: st.target, title: st.title, labels: [] };
+      var st = AUTO_STEPS[i], res = { target: st.target, title: st.title, labels: [] };
       var prog = $('impAutoProg'); if (prog) prog.textContent = (i + 1) + '/' + AUTO_STEPS.length + ' ' + st.title + ' 검사 중…';
-      if (!url) { if (st.drive || st.src !== 'cases') { res.error = '원본 주소가 비어 있어 건너뜀'; steps.push(res); continue; } }
+      if (reads[i].error) { res.error = reads[i].error; steps.push(res); continue; }
       try {
-        var got = await autoReadTabs(st, url);
+        var got = reads[i].got;
         S.target = st.target; S.wide = true; S.evidence = got.evidence;
         S.tabs = got.tabs.map(function(x){ x.header = guessHeader(x.values); return x; });
         autoMap(true);
@@ -677,6 +694,7 @@
         if (missing.length && !S.tabs.some(isWide)) throw new Error('칸을 자동으로 맞추지 못했어요: ' + missing.map(function(f){ return f[1]; }).join(', '));
         var b = build(), ev = linkEvidence();
         if (!b.rows.length) throw new Error('가져올 줄이 없어요.');
+        if (st.target === 'staff') b.rows.forEach(function(o){ var code = String(o.code || '').trim().toUpperCase(); if (!String(o.name || '').trim() && hints[code]) { o.name = hints[code]; (b.filled = b.filled || []).push(code + ' ' + hints[code]); } });
         var rep = await api('import.check', { target: st.target, rows: b.rows.map(strip), evidence: ev, extraStaff: extraStaff });
         res.built = b; res.ev = ev; res.report = rep; res.mapping = S.mapping; res.tabs = S.tabs; res.labels = S.tabs.map(function(x){ return x.label; });
         res.skipped = b.skipped.empty + b.skipped.summary + b.skipped.header;
