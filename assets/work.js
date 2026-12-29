@@ -28,7 +28,7 @@
   var W = fresh();
   function fresh(){
     return { me: null, staff: [], kinds: [], scope: '', q: {}, offset: 0, size: 50, rows: [], total: 0, caps: {},
-             detail: null, dirty: false, loadingMe: null };
+             detail: null, dirty: false, loadingMe: null, listCache: {}, dashHtml: '' };
   }
 
   function statusPill(s){ s = s || '접수전'; return '<span class="cs-pill ' + (STATUS_CLS[s] || 's0') + '">' + esc(s) + '</span>'; }
@@ -42,6 +42,8 @@
   function msg(id, text, good){ var el = $(id); if (!el) return; el.textContent = text || ''; el.hidden = !text; el.className = 'status' + (good ? ' ok' : ' bad'); }
   function has(p){ return !!(W.me && W.me.perms.indexOf(p) >= 0); }
 
+  // 서버 응답에 붙어 온 내 정보·직원 목록(boot)을 받아 둠 — 따로 요청하지 않아도 됨
+  function takeBoot(r){ if (r && r.me) { W.me = r.me; W.staff = r.staff || []; } }
   async function ensureMe(force){
     if (W.me && !force) return W.me;
     if (!W.loadingMe || force) W.loadingMe = (async function(){
@@ -62,10 +64,12 @@
   // ======================= 업무 대시보드 =======================
   async function openDashboard(){
     var root = $('dashRoot');
-    root.innerHTML = '<p class="muted">불러오는 중…</p>';
+    // 전에 본 대시보드가 있으면 바로 보여 주고 뒤에서 새 숫자로 바꿈
+    root.innerHTML = W.dashHtml ? W.dashHtml : '<p class="muted">불러오는 중…</p>';
     try {
-      await ensureMe();
-      var d = await api('dashboard.summary');
+      var d = await api('dashboard.summary', { boot: !W.me });   // 처음에는 내 정보·직원 목록도 같은 요청으로(요청 3번 → 1번)
+      takeBoot(d);
+      if (!W.me) await ensureMe();
       var html = '<div class="page-head"><h1>업무 대시보드 <span class="step">' + esc(d.month.replace('-', '년 ')) + '월</span></h1>' +
         (has('caseEdit') && W.me.staff ? '<a class="btn sm" href="#cases" data-new-case>새 사건 등록</a>' : '') + '</div>' + noStaffNote();
       if (d.mine) {
@@ -84,7 +88,7 @@
           tile('진행 중', a.open, '#cases', 'all:진행중') + tile('종결', a.closed, '#cases', 'all:사건종결') + tile('당월 수임', a.monthContract, '', '') + '</div>' + statusBar(a.byStatus, a.total);
       }
       if (!d.mine && !d.all) html += '<p class="muted">볼 수 있는 업무관리 정보가 없어요.</p>';
-      root.innerHTML = html;
+      root.innerHTML = html; W.dashHtml = html;
     } catch (err) {
       root.innerHTML = '<div class="status bad">' + esc(serverOld(err) ? oldMsg() : err.message) + '</div>';
     }
@@ -105,18 +109,29 @@
     var root = $('casesRoot');
     opts = opts || {};
     if (!root.dataset.ready || opts.force) root.innerHTML = '<p class="muted">불러오는 중…</p>';
-    try { await ensureMe(); }
-    catch (err) { root.innerHTML = '<div class="status bad">' + esc(serverOld(err) ? oldMsg() : err.message) + '</div>'; return; }
+    var first = null;
+    try {
+      if (!W.me) {   // 처음 열 때: 목록과 내 정보·직원 목록을 한 요청으로(요청 3번 → 1번)
+        var q0 = opts.scope ? scopeQuery(opts.scope) : { q: {}, scope: '' };
+        try {
+          first = await api('cases.list', { q: Object.assign({ scope: q0.scope }, q0.q), offset: 0, size: W.size, boot: true });
+          takeBoot(first);
+        } catch (e) { if (e.code !== 'FORBIDDEN') throw e; first = null; }   // 사건 권한이 없으면 아래에서 안내
+        if (!W.me) await ensureMe();
+      }
+    } catch (err) { root.innerHTML = '<div class="status bad">' + esc(serverOld(err) ? oldMsg() : err.message) + '</div>'; return; }
     if (!has('caseAll') && !has('caseOwn')) { root.innerHTML = noStaffNote() + '<p class="muted">사건을 볼 권한이 없어요. 관리자에게 권한을 요청해 주세요.</p>'; return; }
     if (opts.scope) applyScopeShortcut(opts.scope);
     if (!W.scope) W.scope = has('caseAll') ? 'all' : 'mine';
     if (!root.dataset.ready) { root.innerHTML = shell(); root.dataset.ready = '1'; bindCases(root); }
     else syncFilters();
     if (opts.newCase) openNew();
+    if (first && first.me) cacheList(first);   // 방금 받은 목록을 그대로 씀(같은 요청을 다시 보내지 않음)
     var p = loadList();
     if (opts.open) openDetail(opts.open, true);
     await p;
   }
+  function scopeQuery(s){ var p = s.split(':'), q = {}; if (p[1]) q.status = p[1]; return { scope: p[0], q: q }; }
   function applyScopeShortcut(s){
     var p = s.split(':'); W.q = {}; W.offset = 0;
     W.scope = p[0] === 'all' && !has('caseAll') ? 'mine' : p[0];
@@ -163,13 +178,27 @@
   }
   function query(){ var q = Object.assign({}, W.q); q.scope = W.scope; return q; }
   var listSeq = 0;
+  function listKey(){ return JSON.stringify([query(), W.offset, W.size]); }
+  function cacheList(r){
+    var key = JSON.stringify([Object.assign({}, W.q, { scope: W.scope }), W.offset, W.size]);
+    W.listCache[key] = { r: r, fresh: true };
+  }
   async function loadList(){
     syncFilters();
     var seq = ++listSeq;   // 늦게 도착한 예전 응답이 새 결과를 덮지 않게
-    $('csTable').innerHTML = '<p class="muted">불러오는 중…</p>'; msg('csMsg', '');
+    var key = listKey(), hit = W.listCache[key];
+    msg('csMsg', '');
+    if (hit) { drawList(hit.r); if (hit.fresh) { hit.fresh = false; return; } }   // 같은 조건을 전에 봤으면 바로 보여 주고 뒤에서 새로 고침
+    else $('csTable').innerHTML = '<p class="muted">불러오는 중…</p>';
     try {
       var r = await api('cases.list', { q: query(), offset: W.offset, size: W.size });
       if (seq !== listSeq) return;
+      W.listCache[key] = { r: r };
+      drawList(r);
+    } catch (err) { if (seq !== listSeq) return; if (!hit) $('csTable').innerHTML = ''; msg('csMsg', serverOld(err) ? oldMsg() : err.message); }
+  }
+  function drawList(r){
+    {
       W.rows = r.rows; W.total = r.total; W.kinds = r.kinds || []; W.caps = r;
       syncKinds();   // 불러오는 동안 입력한 검색어는 지우지 않음(사건종류 목록만 새로)
       $('csCount').textContent = '총 ' + r.total + '건' + (r.total > r.size ? ' · ' + (r.offset + 1) + '~' + Math.min(r.offset + r.size, r.total) + '번째' : '');
@@ -177,8 +206,9 @@
       var pages = Math.ceil(r.total / r.size), page = Math.floor(r.offset / r.size) + 1;
       $('csPager').innerHTML = pages > 1 ? '<button class="ghost" type="button" data-page="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + '>이전</button> ' + page + ' / ' + pages +
         ' <button class="ghost" type="button" data-page="' + (page + 1) + '"' + (page >= pages ? ' disabled' : '') + '>다음</button>' : '';
-    } catch (err) { if (seq !== listSeq) return; $('csTable').innerHTML = ''; msg('csMsg', serverOld(err) ? oldMsg() : err.message); }
+    }
   }
+  function dropCaches(){ W.listCache = {}; W.dashHtml = ''; }   // 사건을 등록·수정·삭제하면 기억한 목록을 버림
   function caseTable(rows, compact){
     return '<table class="cs-table"><thead><tr><th>연번</th><th>진행상황</th><th>근로자</th><th>사건종류</th><th>수임자</th><th>수행자</th><th>수임일자</th>' +
       (compact ? '' : '<th>배정일자</th><th>접수일자</th><th>관할</th><th>성공보수</th>') + '</tr></thead><tbody>' +
@@ -297,7 +327,7 @@
     btn.disabled = true; btn.textContent = '저장 중…';
     try {
       var r = await api('cases.update', { no: c.no, updatedAt: c.updatedAt, changes: changes });
-      W.dirty = false;
+      W.dirty = false; dropCaches();
       await openDetail(c.no, true);
       msg('cdMsg', '저장했어요(' + r.changed + '개 항목).', true);
       loadList();
@@ -311,7 +341,7 @@
     var c = W.detail.item;
     if (!confirm(c.no + ' 사건을 삭제할까요?\n(시트에서 지우지 않고 "삭제" 표시만 해요. 같은 번호는 다시 발급되지 않아요.)')) return;
     btn.disabled = true;
-    try { await api('cases.delete', { no: c.no }); W.dirty = false; closeDrawer(true); loadList(); }
+    try { await api('cases.delete', { no: c.no }); W.dirty = false; dropCaches(); closeDrawer(true); loadList(); }
     catch (err) { btn.disabled = false; msg('cdMsg', err.message); }
   }
 
@@ -341,7 +371,7 @@
     btn.disabled = true; btn.textContent = '등록 중…';
     try {
       var r = await api('cases.create', { item: item });
-      W.dirty = false;
+      W.dirty = false; dropCaches();
       await openDetail(r.no, true);
       msg('cdMsg', '등록했어요. 사건 고유번호: ' + r.no, true);
       loadList();
@@ -421,7 +451,32 @@
           p.permList.map(function(x){ return '<td class="c"><input type="checkbox" aria-label="' + esc(a.id + ' ' + x[1]) + '" data-perm="' + x[0] + '"' + (a.effective.indexOf(x[0]) >= 0 ? ' checked' : '') + (admin ? ' disabled' : '') + '></td>'; }).join('') +
           '<td>' + (admin ? '' : '<div class="acts"><button class="ghost" type="button" data-save-perm>저장</button>' + (a.custom ? '<button class="ghost" type="button" data-reset-perm>기본값으로</button>' : '') + '</div>') + '</td></tr>';
       }).join('') + '</tbody></table></div></section>';
+    html += '<section class="panel" style="margin-top:16px"><div class="panel-head"><div><h2>속도 측정</h2><p>실제 서버(Apps Script)에 요청을 보내 걸리는 시간을 재요. 자료는 바꾸지 않고 읽기만 해요. 「서버 처리」는 Apps Script 안에서 걸린 시간, 나머지는 구글 서버 연결·전달 시간이에요.</p></div>' +
+      '<button class="ghost" type="button" data-speed>측정 시작</button></div><div id="speedOut"></div></section>';
     root.innerHTML = html;
+  }
+  async function speedTest(btn){
+    var tests = [['me', '로그인 확인', {}], ['dashboard.summary', '대시보드', {}], ['cases.list', '사건 목록(50건)', { q: { scope: 'all' } }],
+                 ['records.search', '발급 기록', {}], ['foi.recipients', '정보공개 수신처', {}]];
+    var out = $('speedOut'), rows = [];
+    btn.disabled = true; btn.textContent = '측정 중…';
+    for (var i = 0; i < tests.length; i++) {
+      var t = tests[i], times = [], server = [];
+      for (var k = 0; k < 3; k++) {
+        var t0 = performance.now();
+        try { var r = await api(t[0], t[2]); times.push(performance.now() - t0); if (typeof r.ms === 'number') server.push(r.ms); }
+        catch (err) { times.push(NaN); }
+      }
+      var ok = times.filter(function(x){ return !isNaN(x); });
+      var avg = ok.length ? ok.reduce(function(a, b){ return a + b; }, 0) / ok.length : NaN;
+      var sv = server.length ? server.reduce(function(a, b){ return a + b; }, 0) / server.length : NaN;
+      rows.push('<tr><td>' + esc(t[1]) + '</td><td class="num">' + (isNaN(avg) ? '실패' : (avg / 1000).toFixed(2) + '초') + '</td><td class="num">' + (ok.length ? (Math.min.apply(null, ok) / 1000).toFixed(2) + '초' : '') +
+        '</td><td class="num">' + (isNaN(sv) ? '-' : (sv / 1000).toFixed(2) + '초') + '</td><td class="num">' + (isNaN(avg) || isNaN(sv) ? '-' : ((avg - sv) / 1000).toFixed(2) + '초') + '</td></tr>');
+      out.innerHTML = '<div class="table-wrap"><table><thead><tr><th>요청</th><th>평균(3번)</th><th>가장 빠름</th><th>서버 처리</th><th>연결·전달</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+    }
+    var nav = performance.getEntriesByType('navigation')[0];
+    out.insertAdjacentHTML('beforeend', '<p class="muted" style="margin-top:8px">이 페이지 첫 로딩: ' + (nav ? (nav.loadEventEnd / 1000).toFixed(2) + '초' : '-') + ' · 측정 시각 ' + esc(new Date().toLocaleString('ko-KR')) + '</p>');
+    btn.disabled = false; btn.textContent = '다시 측정';
   }
   function W_positions(){ return (W.me && W.me.positions) || ['대표', '부대표', '노무사', '직원']; }
   function bindSettings(){
@@ -437,6 +492,8 @@
       catch (err) { btn.disabled = false; msg('wsMsg', err.message); }
     });
     root.addEventListener('click', async function(e){
+      var sp = e.target.closest('[data-speed]');
+      if (sp) { speedTest(sp); return; }
       var ed = e.target.closest('[data-edit-staff]');
       if (ed) { var s = A.staff.filter(function(x){ return x.code === ed.dataset.editStaff; })[0]; A.edit = Object.assign({ isNew: false }, s); renderSettings(); $('sfName').focus(); return; }
       if (e.target.closest('[data-cancel-staff]')) { A.edit = null; renderSettings(); return; }

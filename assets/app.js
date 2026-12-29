@@ -145,9 +145,14 @@
       return false;
     });
     if (r.view === 'preparing') TaeWorkspaces.renderPreparing($('preparingBox'), r.ws);
+    // PDF를 만드는 화면에 들어오면 서식·글꼴·PDF 도구를 뒤에서 미리 받아 둠(첫 화면·로그인은 가볍게)
+    // 화면이 먼저 그려진 뒤(0.3초 후) 시작 — PDF 도구를 읽는 동안 화면이 멈춘 것처럼 보이지 않게
+    var pre = r.view === 'write' ? TAEUI.issuePreload : r.view === 'disclosure' && window.TaeFoiForms ? TaeFoiForms.load : r.view === 'factsheet' && window.TaeFactsheetPdf ? TaeFactsheetPdf.load : null;
+    if (pre) setTimeout(function(){ Promise.resolve().then(pre).catch(function(){}); }, 300);
     if (r.view === 'write' && TAEUI.issueHome) TAEUI.issueHome();   // 들어올 때마다 위임자·수임자 입력 화면(입력값은 유지)
     if (r.view === 'disclosure' && TAEUI.disclosureOpen) TAEUI.disclosureOpen();   // 팩스 수신처 목록을 최신으로(입력값은 유지)
     if (r.view === 'factsheet' && TAEUI.factsheetOpen) TAEUI.factsheetOpen();   // 직종 자료는 처음 열 때 한 번 불러옴(입력값은 유지)
+    if ((r.view === 'foircp' || r.view === 'foicon') && TAEUI.disclosureStale) TAEUI.disclosureStale();
     if (r.view === 'foircp' && window.TaeFoiRcpAdmin) TaeFoiRcpAdmin.open();
     if (r.view === 'foicon' && window.TaeFoiConAdmin) TaeFoiConAdmin.open();
     if (r.view === 'dashboard' && window.TaeWork) TaeWork.dashboard();

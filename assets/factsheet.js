@@ -460,6 +460,7 @@
       var out = await TaeFactsheetPdf.build(input(), job(), { draft: draft });
       if (token !== pvToken) return;
       if (out.warnings.length) msg(out.warnings.join(' '));
+      await TAEUI.pdfLibs();
       var pdf = await pdfjsLib.getDocument({ data: out.bytes.slice(0), isEvalSupported: false }).promise;
       if (token !== pvToken) { pdf.destroy(); return; }
       box.innerHTML = '';

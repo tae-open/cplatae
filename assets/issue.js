@@ -314,6 +314,7 @@
   async function drawPreview(bundle){
     var token = ++previewToken, box = $('previewPages');
     box.innerHTML = '<p class="muted">미리보기를 그리는 중…</p>';
+    await TAEUI.pdfLibs();
     var pdf = await pdfjsLib.getDocument({ data: bundle.bytes.slice(0), isEvalSupported: false }).promise;
     if (token !== previewToken) { pdf.destroy(); return; }
     box.innerHTML = '';
@@ -375,6 +376,7 @@
     $('expireNote').textContent = '입력한 정보와 신분증은 ' + m + '분 ' + String(s).padStart(2, '0') + '초 뒤 자동으로 지워져요.';
   }, 1000);
 
-  // 서식 자료는 미리 받아 둠(첫 '다음'이 빨라지도록)
-  TaeForms.loadAssets().catch(function(){});
+  // 서식 자료(서식·글꼴·PDF 도구)는 4대보험 화면에 들어왔을 때 뒤에서 미리 받아 둠(첫 '다음'이 빨라지도록).
+  // 예전에는 페이지를 열자마자(로그인 전에도) 받아서 첫 화면이 느렸음
+  TAEUI.issuePreload = function(){ TaeForms.loadAssets().catch(function(){}); };
 })();

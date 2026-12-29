@@ -733,6 +733,7 @@
     var token = ++pvToken, box = $('foiPreview');
     $('foiPreviewWrap').hidden = false; $('foiPreviewTitle').textContent = '미리보기 · ' + p.title;
     box.innerHTML = '<p class="muted">미리보기를 그리는 중…</p>';
+    await TAEUI.pdfLibs();
     var pdf = await pdfjsLib.getDocument({ data: p.bytes.slice(0), isEvalSupported: false }).promise;
     if (token !== pvToken) { pdf.destroy(); return; }
     box.innerHTML = '';
@@ -819,7 +820,13 @@
   // 로그아웃·세션 만료 때 app.js 가 부름 — 입력값과 함께 수신처 목록도 비움(다음 로그인 때 새로 불러옴)
   TAEUI.clearDisclosure = function(){ clearAll(); RCP.clear(); rcpState = { loaded: false, error: '' }; CFG.applyAdminDefaults({}, 'builtin'); conState = { loaded: false, busy: false, error: '' }; };
   TAEUI.disclosureHasData = hasData;         // 메인 화면의 '작성 중인 서류 있음' 표시용
-  TAEUI.disclosureOpen = function(){ loadRecipients(true); loadContents(true); };   // 들어올 때마다 수신처·기본 청구 내용을 새로(관리자가 바꾼 내용은 새로 고르는 유형·새 청구 건부터, 입력값은 유지)
+  // 들어올 때 수신처·기본 청구 내용을 새로(관리자가 바꾼 내용 반영). 단 3분 안에 다시 들어오면 받아 둔 것을 씀(요청 2건 줄임)
+  var openedAt = 0;
+  TAEUI.disclosureOpen = function(){
+    if (Date.now() - openedAt < 180000 && rcpState.loaded && conState.loaded) return;
+    openedAt = Date.now(); loadRecipients(true); loadContents(true);
+  };
+  TAEUI.disclosureStale = function(){ openedAt = 0; };   // 관리자가 수신처·청구 내용 관리 화면을 열면 다음에 새로 받음   // 들어올 때마다 수신처·기본 청구 내용을 새로(관리자가 바꾼 내용은 새로 고르는 유형·새 청구 건부터, 입력값은 유지)
   // 테스트·향후 PDF 단계에서 쓰는 읽기 전용 창구(개인정보를 밖으로 보내지 않음)
   window.TaeDisclosure = { _state: function(){ return state; }, _plan: function(){ return buildPlan(cleanForm()); }, _result: function(){ return state.result; } };
 })();

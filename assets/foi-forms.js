@@ -36,26 +36,31 @@
   // ===== 자료 =====
   var assets = null;
   async function fetchBytes(url, what){
-    var r = await fetch(withV(url), { cache: 'no-cache' });
+    var r = await fetch(withV(url));
     if (!r.ok) throw FoiError((what || '파일') + '을(를) 불러오지 못했어요. 페이지를 새로 고친 뒤 다시 시도해 주세요.');
     return new Uint8Array(await r.arrayBuffer());
   }
-  async function load(){
-    if (assets) return assets;
-    var r = await fetch(withV(BASE + 'specs.json'), { cache: 'no-cache' });
+  var loading = null;   // 미리 받기와 PDF 만들기가 겹쳐도 한 번만 받음
+  function load(){
+    if (assets) return Promise.resolve(assets);
+    if (!loading) loading = loadNow().finally(function(){ loading = null; });
+    return loading;
+  }
+  async function loadNow(){
+    var libs = TAEUI.pdfLibs();
+    var r = await fetch(withV(BASE + 'specs.json'));
     if (!r.ok) throw FoiError('정보공개 청구 양식 정보를 불러오지 못했어요. 페이지를 새로 고친 뒤 다시 시도해 주세요.');
     var specs = await r.json(), templates = {};
+    // 양식·글꼴을 동시에 받음(예전에는 하나씩 차례로)
+    var got = await Promise.all(specs.order.map(function(k){ return fetchBytes(BASE + specs.forms[k].file, specs.forms[k].title + ' 양식'); }).concat([
+      TAEUI.assetBytes(withV('assets/NotoSansKR-Regular.ttf')), fetchBytes(BASE + 'NotoSerifKR-Regular-KS.ttf', '글꼴'), fetchBytes(BASE + 'NotoSerifKR-Bold-KS.ttf', '글꼴')]));
     for (var i = 0; i < specs.order.length; i++){
-      var k = specs.order[i], f = specs.forms[k];
-      var bytes = await fetchBytes(BASE + f.file, f.title + ' 양식');
+      var k = specs.order[i], f = specs.forms[k], bytes = got[i];
       if (await TaeForms.sha256Hex(bytes) !== f.sha256) throw FoiError(f.title + ' 양식 파일이 검증된 상태와 달라요. 관리자에게 문의해 주세요.');
       templates[k] = bytes;
     }
-    var fonts = {
-      sans: await fetchBytes('assets/NotoSansKR-Regular.ttf', '글꼴'),
-      serif: await fetchBytes(BASE + 'NotoSerifKR-Regular-KS.ttf', '글꼴'),
-      serifBold: await fetchBytes(BASE + 'NotoSerifKR-Bold-KS.ttf', '글꼴')
-    };
+    var n = specs.order.length, fonts = { sans: got[n], serif: got[n + 1], serifBold: got[n + 2] };
+    await libs;
     var fk = {}; Object.keys(fonts).forEach(function(n){ fk[n] = fontkit.create(fonts[n]); });
     assets = { specs: specs, templates: templates, fonts: fonts, fk: fk };
     return assets;
@@ -335,6 +340,7 @@
 
   /** 만든 PDF 를 다시 읽어 칸마다 써 넣은 글자와 같은지 확인(다르면 내보내지 않음). */
   async function readChars(bytes, H){
+    await TAEUI.pdfLibs();
     var pdf = await pdfjsLib.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise;
     var page = await pdf.getPage(1), tc = await page.getTextContent(), list = [];
     tc.items.forEach(function(it){
@@ -371,6 +377,7 @@
   /** im = TaeForms.cleanImage 결과 { type, bytes, w, h } + rot(0·90·180·270, 시계 방향).
    *  원본 그림을 다시 압축하지 않고 그대로 넣고, 회전은 PDF 에 그릴 때만 돌림(화질 그대로). 비율 유지·잘림 없이 가운데. */
   async function buildIdPage(role, im){
+    await TAEUI.pdfLibs();
     var PL = PDFLib, out = await PL.PDFDocument.create({ updateMetadata: false });
     var emb = im.type === 'png' ? await out.embedPng(im.bytes) : await out.embedJpg(im.bytes);
     var rot = (((im.rot || 0) % 360) + 360) % 360;
@@ -392,6 +399,7 @@
 
   // ===== 합치기 =====
   async function merge(parts){   // parts: [{ bytes, caption }]
+    await TAEUI.pdfLibs();
     var PL = PDFLib, out = await PL.PDFDocument.create({ updateMetadata: false }), captions = [];
     for (var i = 0; i < parts.length; i++){
       var src = await PL.PDFDocument.load(parts[i].bytes, { updateMetadata: false });

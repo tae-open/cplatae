@@ -30,14 +30,21 @@
     return Array.prototype.map.call(new Uint8Array(h), function(b){ return b.toString(16).padStart(2,'0'); }).join('');
   }
   async function fetchBytes(url){
-    var r = await fetch(url, { cache: 'no-cache' });
+    var r = await fetch(url);   // 주소에 ?v=버전 이 붙어 있어 브라우저 캐시를 써도 새 버전은 새로 받음
     if (!r.ok) throw GenerationError('서식 파일을 불러오지 못했어요(' + url.split('/').pop() + '). 페이지를 새로 고친 뒤 다시 시도해 주세요.');
     return new Uint8Array(await r.arrayBuffer());
   }
   async function loadAssets(base){
     if (assets) return assets;
+    if (assetsLoading) return assetsLoading;
+    assetsLoading = loadAssetsNow(base).finally(function(){ assetsLoading = null; });
+    return assetsLoading;
+  }
+  var assetsLoading = null;
+  async function loadAssetsNow(base){
     base = base || 'assets/';
-    var specs = await (await fetch(withV(base + 'forms/specs.json'), { cache: 'no-cache' })).json();
+    var libs = TAEUI.pdfLibs(), fontP = TAEUI.assetBytes(withV(base + 'NotoSansKR-Regular.ttf'));   // 서식·글꼴·PDF 도구를 동시에 받음
+    var specs = await (await fetch(withV(base + 'forms/specs.json'))).json();
     var keys = Object.keys(specs.forms);
     var files = await Promise.all(keys.map(function(k){ return fetchBytes(withV(base + 'forms/' + specs.forms[k].file)); }));
     var templates = {};
@@ -46,7 +53,8 @@
         throw GenerationError(specs.forms[keys[i]].num + '번 서식 파일이 검증된 상태와 달라요. 관리자에게 문의해 주세요.');
       templates[keys[i]] = files[i];
     }
-    var font = await fetchBytes(withV(base + 'NotoSansKR-Regular.ttf'));
+    var font = await fontP;
+    await libs;
     assets = { specs: specs, templates: templates, font: font, measure: fontkit.create(font) };
     return assets;
   }
@@ -285,6 +293,7 @@
 
   /** 만든 PDF 에서 칸마다 글자를 다시 읽어 써 넣은 값과 같은지 확인(이전 정보가 섞이지 않게). */
   async function verifyText(bytes, spec, written, byKey){
+    await TAEUI.pdfLibs();
     var pdf = await pdfjsLib.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise;
     var chars = {};
     for (var p = 0; p < spec.pages.length; p++){

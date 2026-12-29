@@ -17,7 +17,7 @@
  */
 
 // 서버 코드 버전 — 화면이 이 값을 보고 '예전 서버' 안내를 띄움. Code.gs 를 바꿀 때마다 올림
-var SERVER_VERSION = '20261229';
+var SERVER_VERSION = '20261230';
 var SHEET_USERS = '계정';
 var SHEET_LOG = '발급기록';
 var USER_HEADERS = ['아이디', '이름', '역할', '상태', '솔트', '비밀번호해시', '비밀번호변경필요', '생성일', '마지막로그인'];
@@ -98,6 +98,8 @@ function doGet() {
 }
 
 function doPost(e) {
+  var t0 = Date.now();
+  resetMemo_();   // 한 번의 요청 안에서만 쓰는 임시 기억(시트 객체·읽은 줄)
   var req;
   try {
     req = JSON.parse(e.postData.contents);
@@ -109,6 +111,7 @@ function doPost(e) {
     if (!route) throw appError_('알 수 없는 요청이에요.');
     var result = route(req) || {};
     result.ok = true;
+    result.ms = Date.now() - t0;   // 서버 처리 시간(속도 측정용, 개인정보 아님)
     return json_(result);
   } catch (err) {
     if (err && err.isApp) return json_({ ok: false, error: err.message, code: err.code || '' });
@@ -1092,8 +1095,31 @@ function adminFoiContentSave_(req) {
 
 // ===================== 시트 도우미 =====================
 
+// ===== 속도: 한 요청 안의 임시 기억 + 서버 캐시 =====
+// - MEMO: 같은 요청 안에서 시트를 여러 번 열거나 같은 표를 두 번 읽지 않게(요청이 끝나면 사라짐)
+// - CacheService: 계정·직원·권한 목록(작고 자주 읽음)을 5분 동안 기억. 프로그램으로 고칠 때마다 바로 지움.
+//   시트를 손으로 직접 고친 경우 최대 5분 뒤 반영(급하면 편집기에서 clearCaches 실행)
+var MEMO = {};
+function resetMemo_() { MEMO = { sheets: {}, ss: null }; }
+resetMemo_();
+var CACHE_TTL = 300;
+function ss_() { return MEMO.ss || (MEMO.ss = SpreadsheetApp.getActiveSpreadsheet()); }
+function cacheGet_(key) {
+  try { var v = CacheService.getScriptCache().get('c:' + key); return v ? JSON.parse(v) : null; } catch (e) { return null; }
+}
+function cachePut_(key, val) {
+  try { var s = JSON.stringify(val); if (s.length < 90000) CacheService.getScriptCache().put('c:' + key, s, CACHE_TTL); } catch (e) { /* 캐시 실패는 무시(시트에서 읽음) */ }
+}
+function cacheDrop_(key) { try { CacheService.getScriptCache().remove('c:' + key); } catch (e) { /* 무시 */ } }
+/** 편집기에서 실행: 시트를 손으로 고친 뒤 바로 반영하고 싶을 때 */
+function clearCaches() { ['users', 'staff', 'perms'].forEach(cacheDrop_); }
+
 function sheet_(name) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (MEMO.sheets[name]) return MEMO.sheets[name];
+  return (MEMO.sheets[name] = sheetNow_(name));
+}
+function sheetNow_(name) {
+  var ss = ss_();
   if (name === SHEET_LOG) return ensureSheet_(ss, SHEET_LOG, LOG_HEADERS);   // 새 기록 시트는 처음 쓸 때 만듦
   if (name === SHEET_FAX) return ensureSheet_(ss, SHEET_FAX, FAX_HEADERS);
   if (name === SHEET_FOI_RCP) return foiRcpSheet_();
@@ -1104,7 +1130,16 @@ function sheet_(name) {
 }
 
 function ensureSheet_(ss, name, headers) {
-  var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+  var sh = ss.getSheetByName(name);
+  // 제목 칸 확인은 6시간에 한 번만(매 요청마다 제목 줄을 읽지 않음)
+  var hk = 'h:' + name + ':' + headers.length + ':' + SERVER_VERSION;
+  if (sh && CacheService.getScriptCache().get(hk)) return sh;
+  sh = sh || ss.insertSheet(name);
+  ensureHeaders_(sh, headers);
+  CacheService.getScriptCache().put(hk, '1', 21600);
+  return sh;
+}
+function ensureHeaders_(sh, headers) {
   if (sh.getLastRow() === 0) {
     sh.appendRow(headers);
     sh.setFrozenRows(1);
@@ -1118,7 +1153,13 @@ function ensureSheet_(ss, name, headers) {
   return sh;
 }
 
-function readUsers_() {
+function readUsers_(fresh) {
+  if (!fresh) { var c = cacheGet_('users'); if (c) return c; }
+  var list = readUsersNow_();
+  cachePut_('users', list);
+  return list;
+}
+function readUsersNow_() {
   var sh = sheet_(SHEET_USERS);
   var n = sh.getLastRow() - 1;
   if (n < 1) return [];
@@ -1127,7 +1168,7 @@ function readUsers_() {
       row: i + 2, id: String(r[COL.id]), name: String(r[COL.name]), role: String(r[COL.role]),
       status: String(r[COL.status]), salt: String(r[COL.salt]), hash: String(r[COL.hash]),
       mustChange: r[COL.mustChange] === true || String(r[COL.mustChange]).toUpperCase() === 'TRUE',
-      created: r[COL.created], lastLogin: r[COL.lastLogin]
+      created: toIso_(r[COL.created]), lastLogin: toIso_(r[COL.lastLogin])
     };
   }).filter(function (u) { return u.id; });
 }
@@ -1141,6 +1182,7 @@ function findUser_(id) {
 function appendUser_(id, name, role, password, mustChange) {
   var salt = Utilities.getUuid();
   sheet_(SHEET_USERS).appendRow([id, name, role, '사용', salt, hash_(password, salt), mustChange !== false, new Date(), '']);
+  cacheDrop_('users');
 }
 
 /** 계정별 세션 번호 — 비밀번호를 바꾸면 올라가서 그 전 로그인은 모두 끊김 */
@@ -1161,9 +1203,15 @@ function setPassword_(id, password, mustChange) {
 }
 
 function updateUserField_(id, col, value) {
-  var u = findUser_(id);
+  var u = findUser_(id), sh = sheet_(SHEET_USERS);
+  // 캐시의 줄 번호가 시트와 다르면(시트를 손으로 고친 경우) 시트에서 다시 찾음 — 다른 계정 줄에 쓰지 않게
+  if (u && String(sh.getRange(u.row, COL.id + 1).getValue()) !== id) {
+    cacheDrop_('users');
+    u = readUsers_(true).filter(function (x) { return x.id === id; })[0] || null;
+  }
   if (!u) throw appError_('없는 계정이에요.');
-  sheet_(SHEET_USERS).getRange(u.row, col + 1).setValue(value);
+  sh.getRange(u.row, col + 1).setValue(value);
+  cacheDrop_('users');
 }
 
 function publicUser_(u) {
@@ -1292,7 +1340,11 @@ ROUTES['cases.export'] = casesExport_;
 ROUTES['dashboard.summary'] = dashboardSummary_;
 
 function wmSheet_(name) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (MEMO.sheets[name]) return MEMO.sheets[name];
+  return (MEMO.sheets[name] = wmSheetNow_(name));
+}
+function wmSheetNow_(name) {
+  var ss = ss_();
   var map = {}; map[SHEET_STAFF] = STAFF_HEADERS; map[SHEET_PERMS] = PERM_HEADERS; map[SHEET_CASES] = CASE_HEADERS;
   map[SHEET_CASE_HIST] = CASE_HIST_HEADERS; map[SHEET_ACCESS] = ACCESS_HEADERS;
   var sh = ensureSheet_(ss, name, map[name]);
@@ -1314,13 +1366,21 @@ function stamp_() {
 }
 
 // ----- 직원 · 권한 -----
-function readStaff_() {
+function readStaff_(fresh) {
+  if (!fresh) { var c = cacheGet_('staff'); if (c) return c; }
+  var list = readStaffNow_(); cachePut_('staff', list); return list;
+}
+function readStaffNow_() {
   return wmRows_(SHEET_STAFF, STAFF_HEADERS.length).map(function (r, i) {
     return { row: i + 2, code: plain_(cell_(r[0])).toUpperCase(), name: plain_(cell_(r[1])), position: cell_(r[2]), team: plain_(cell_(r[3])),
              account: cell_(r[4]).toLowerCase(), active: cell_(r[5]) !== '퇴사' };
   }).filter(function (s) { return s.code; });
 }
-function readPerms_() {
+function readPerms_(fresh) {
+  if (!fresh) { var c = cacheGet_('perms'); if (c) return c; }
+  var p = readPermsNow_(); cachePut_('perms', p); return p;
+}
+function readPermsNow_() {
   var out = {};
   wmRows_(SHEET_PERMS, PERM_HEADERS.length).forEach(function (r) {
     var id = cell_(r[0]).toLowerCase(); if (!id) return;
@@ -1338,8 +1398,8 @@ function workCtx_(user) {
 function need_(ctx, key) {
   if (!ctx.has(key)) throw appError_('이 작업을 할 권한이 없어요. 관리자에게 권한을 요청해 주세요.', 'FORBIDDEN');
 }
-function workMe_(req) {
-  var ctx = workCtx_(auth_(req));
+function workMe_(req) { return workMeOf_(workCtx_(auth_(req))); }
+function workMeOf_(ctx) {
   return { staff: ctx.staff && { code: ctx.staff.code, name: ctx.staff.name, position: ctx.staff.position, team: ctx.staff.team },
            perms: ctx.perms, permList: PERMS, statuses: CASE_STATUS, positions: STAFF_POSITIONS };
 }
@@ -1347,12 +1407,16 @@ function workMe_(req) {
 function staffList_(req) {
   var ctx = workCtx_(auth_(req));
   if (!ctx.has('caseOwn') && !ctx.has('caseAll') && ctx.user.role !== '관리자') need_(ctx, 'caseOwn');
+  return { staff: staffListOf_(ctx) };
+}
+function staffListOf_(ctx) {
+  if (!ctx.has('caseOwn') && !ctx.has('caseAll') && ctx.user.role !== '관리자') return [];
   var admin = ctx.user.role === '관리자';
-  return { staff: readStaff_().map(function (s) {
+  return readStaff_().map(function (s) {
     var o = { code: s.code, name: s.name, position: s.position, team: s.team, active: s.active };
     if (admin) o.account = s.account;
     return o;
-  }) };
+  });
 }
 function adminStaffSave_(req) {
   var me = auth_(req, { admin: true });
@@ -1363,13 +1427,14 @@ function adminStaffSave_(req) {
   var team = safe_(req.team, 30), account = cleanId_(req.account), active = req.active === false ? '퇴사' : '재직';
   if (account && !findUser_(account)) throw appError_('연결할 계정(' + account + ')이 없어요. 직원 계정 관리에서 먼저 만들어 주세요.');
   withLock_(function () {
-    var list = readStaff_(), cur = list.filter(function (s) { return s.code === code; })[0];
+    var list = readStaff_(true), cur = list.filter(function (s) { return s.code === code; })[0];
     if (req.isNew && cur) throw appError_('이미 있는 직원 고유번호예요.');
     if (!req.isNew && !cur) throw appError_('없는 직원이에요.');
     if (account && list.some(function (s) { return s.account === account && s.code !== code && s.active; })) throw appError_('그 계정은 이미 다른 직원과 연결돼 있어요.');
     var sh = wmSheet_(SHEET_STAFF), now = kstNow_();
     var row = [code, name, position, team, account, active, cur ? sh.getRange(cur.row, 7).getValue() : now, now, me.id];
     if (cur) sh.getRange(cur.row, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
+    cacheDrop_('staff');
   });
   return { ok: true };
 }
@@ -1390,6 +1455,7 @@ function adminPermsSave_(req) {
   withLock_(function () {
     var sh = wmSheet_(SHEET_PERMS), rows = wmRows_(SHEET_PERMS, PERM_HEADERS.length), at = -1;
     rows.forEach(function (r, i) { if (cell_(r[0]).toLowerCase() === id) at = i + 2; });
+    cacheDrop_('perms');
     if (reset) { if (at > 0) sh.deleteRow(at); return; }   // 직급 기본값으로 되돌림
     var row = [id, list.join(','), kstNow_(), me.id];
     if (at > 0) sh.getRange(at, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
@@ -1405,7 +1471,8 @@ function caseObj_(r, i) {
   return o;
 }
 function readCases_(withDeleted) {
-  return wmRows_(SHEET_CASES, CASE_HEADERS.length).map(caseObj_).filter(function (c) { return c.no && (withDeleted || c.deleted !== 'Y'); });
+  if (!MEMO.cases) MEMO.cases = wmRows_(SHEET_CASES, CASE_HEADERS.length).map(caseObj_);   // 한 요청에서 한 번만 읽음
+  return MEMO.cases.filter(function (c) { return c.no && (withDeleted || c.deleted !== 'Y'); });
 }
 function isMine_(ctx, c) {
   if (!ctx.staff) return false;
@@ -1474,12 +1541,20 @@ function caseSort_(list) {   // 진행상황 순서 → 수임일자 최신 → 
 }
 function casesList_(req) {
   var ctx = workCtx_(auth_(req));
-  var all = caseFilter_(ctx, readCases_(), req.q), size = Math.min(Math.max(Number(req.size) || 50, 10), 200), offset = Math.max(Number(req.offset) || 0, 0);
+  var cases = readCases_();
+  var all = caseFilter_(ctx, cases, req.q), size = Math.min(Math.max(Number(req.size) || 50, 10), 200), offset = Math.max(Number(req.offset) || 0, 0);
   caseSort_(all);
-  var kinds = {}; readCases_().forEach(function (c) { if (c.kind && canView_(ctx, c)) kinds[c.kind] = 1; });
-  access_(ctx, '사건목록', (req.q && req.q.scope) || '', all.length);
-  return { rows: all.slice(offset, offset + size).map(function (c) { return casePublic_(ctx, c, false); }), total: all.length, offset: offset, size: size,
+  var kinds = {}; cases.forEach(function (c) { if (c.kind && canView_(ctx, c)) kinds[c.kind] = 1; });
+  // 목록 조회는 기록하지 않음(속도) — 개인정보를 자세히 보는 상세 조회·엑셀은 계속 기록
+  var out = { rows: all.slice(offset, offset + size).map(function (c) { return casePublic_(ctx, c, false); }), total: all.length, offset: offset, size: size,
            kinds: Object.keys(kinds).sort(), canCreate: ctx.has('caseEdit'), canAssign: ctx.has('caseAssign'), canAll: ctx.has('caseAll') };
+  if (req.boot) bootInfo_(ctx, out);
+  return out;
+}
+/** 화면이 처음 열 때 필요한 내 정보·직원 목록을 같은 응답에 붙여 줌(요청 횟수 줄이기) */
+function bootInfo_(ctx, out) {
+  out.me = workMeOf_(ctx);
+  out.staff = staffListOf_(ctx);
 }
 function caseFind_(no) {
   no = String(no || '').trim();
@@ -1550,6 +1625,7 @@ function casesCreate_(req) {
     no = nextCaseNo_(owner.code, row[CI.contractDate]);
     row[CI.no] = no;
     wmSheet_(SHEET_CASES).appendRow(row.map(function (v) { return v === '' ? '' : String(v); }));
+    MEMO.cases = null;
     var h = wmSheet_(SHEET_CASE_HIST);
     h.appendRow(histRows_(no, ctx, '등록', 'no', '', no));
     if (row[CI.performerCode]) h.appendRow(histRows_(no, ctx, '배정', 'performer', '', row[CI.performer]));
@@ -1592,8 +1668,15 @@ function casesUpdate_(req) {
     next.updatedBy = ctx.user.id; next.updatedAt = now;
     if (next.status !== undefined) next.statusAt = now;
     var sh = wmSheet_(SHEET_CASES);
-    Object.keys(next).forEach(function (k) { sh.getRange(c.row, CI[k] + 1).setValue(next[k]); c[k] = next[k]; });
-    var h = wmSheet_(SHEET_CASE_HIST); rows.forEach(function (r) { h.appendRow(r); });
+    // 바뀐 칸들을 한 번에 씀(칸마다 따로 쓰면 느림)
+    var full = CASE_FIELDS.map(function (f) { return next[f[0]] !== undefined ? next[f[0]] : c[f[0]]; });
+    full[CI.deleted] = c.deleted || '';
+    // 읽을 때 뗀 수식 방지 표시(')를 다시 붙여 씀 — 새로 고친 값은 이미 붙어 있음
+    sh.getRange(c.row, 1, 1, full.length).setValues([full.map(function (v) { v = v === null || v === undefined ? '' : String(v); return /^[=+\-@]/.test(v) ? "'" + v : v; })]);
+    Object.keys(next).forEach(function (k) { c[k] = next[k]; });
+    MEMO.cases = null;
+    var h = wmSheet_(SHEET_CASE_HIST);
+    if (rows.length) h.getRange(h.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);   // 이력 여러 줄도 한 번에
     result = { item: casePublic_(ctx, c, true), changed: rows.length };
   });
   return result;
@@ -1639,5 +1722,6 @@ function dashboardSummary_(req) {
     out.recent = caseSort_(mine.filter(function (c) { return c.status !== '사건종결'; })).slice(0, 8).map(function (c) { return casePublic_(ctx, c, false); });
   }
   if (ctx.has('caseAll')) out.all = count(cases);
+  if (req.boot) bootInfo_(ctx, out);
   return out;
 }

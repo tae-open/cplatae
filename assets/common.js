@@ -43,5 +43,41 @@
   }
   function esc(s){ var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
 
-  window.TAEUI = Object.assign(window.TAEUI || {}, { api: api, getSession: getSession, setSession: setSession, fmtDateTime: fmtDateTime, esc: esc });
+  // ===== PDF 도구 지연 불러오기 =====
+  // 첫 화면을 빠르게: pdf.js·pdf-lib·fontkit 은 PDF 를 만들거나 미리 볼 때 처음 한 번만 불러옴(예전과 같은 파일·같은 순서)
+  var PDF_LIBS = [
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js',
+    'https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js'
+  ];
+  var libsPromise = null;
+  function loadScript(src){
+    return new Promise(function(ok, fail){
+      var s = document.createElement('script'); s.src = src; s.async = false;
+      s.onload = function(){ ok(); };
+      s.onerror = function(){ s.remove(); fail(new Error('PDF 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.')); };
+      document.head.appendChild(s);
+    });
+  }
+  function pdfLibs(){
+    if (window.PDFLib && window.pdfjsLib && window.fontkit) return Promise.resolve();
+    if (!libsPromise) {
+      // 네 파일을 동시에 받되 실행은 순서대로(async=false)
+      libsPromise = Promise.all(PDF_LIBS.map(loadScript)).catch(function(e){ libsPromise = null; throw e; });
+    }
+    return libsPromise;
+  }
+  // 같은 파일(예: 한글 글꼴 5MB)을 여러 기능이 따로 받지 않게 한 번 받은 것을 함께 씀
+  var shared = {};
+  function assetBytes(url){
+    if (!shared[url]) shared[url] = fetch(url).then(function(r){
+      if (!r.ok) throw new Error('파일을 불러오지 못했어요(' + url.split('/').pop().split('?')[0] + '). 페이지를 새로 고친 뒤 다시 시도해 주세요.');
+      return r.arrayBuffer();
+    }).catch(function(e){ delete shared[url]; throw e; });
+    return shared[url].then(function(buf){ return new Uint8Array(buf.slice(0)); });
+  }
+
+  window.TAEUI = Object.assign(window.TAEUI || {}, { api: api, getSession: getSession, setSession: setSession, fmtDateTime: fmtDateTime, esc: esc,
+    pdfLibs: pdfLibs, assetBytes: assetBytes });
 })();

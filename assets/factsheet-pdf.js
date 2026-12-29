@@ -22,14 +22,21 @@
 
   var res = null;
   async function bytesOf(url, what){
-    var r = await fetch(withV(url), { cache: 'no-cache' });
+    var r = await fetch(withV(url));
     if (!r.ok) throw new Error((what || '파일') + '을(를) 불러오지 못했어요. 페이지를 새로 고친 뒤 다시 시도해 주세요.');
     return new Uint8Array(await r.arrayBuffer());
   }
-  async function load(){
-    if (res) return res;
-    var font = await bytesOf('assets/NotoSansKR-Regular.ttf', '글꼴');
-    var logo = await bytesOf('assets/factsheet/comwel-logo.png', '공단 로고');
+  var loading = null;
+  function load(){
+    if (res) return Promise.resolve(res);
+    if (!loading) loading = loadNow().finally(function(){ loading = null; });
+    return loading;
+  }
+  async function loadNow(){
+    var libs = TAEUI.pdfLibs();
+    var both = await Promise.all([TAEUI.assetBytes(withV('assets/NotoSansKR-Regular.ttf')), bytesOf('assets/factsheet/comwel-logo.png', '공단 로고')]);
+    var font = both[0], logo = both[1];
+    await libs;
     res = { font: font, fk: fontkit.create(font), logo: logo, photos: {} };
     return res;
   }
