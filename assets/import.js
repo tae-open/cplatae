@@ -1,0 +1,515 @@
+/**
+ * 관리자 > 데이터 가져오기
+ *  1) 대상 고르기 → 2) 원본(구글 시트·엑셀·CSV·드라이브 폴더) 불러오기 → 3) 탭·제목 줄 → 4) 칸 맞추기
+ *  → 5) 검사(서버가 중복·오류 확인, 아무것도 쓰지 않음) → 6) 확인 후 실행 → 기록·되돌리기
+ *  원본은 읽기만 합니다. 엑셀·CSV 파일은 브라우저 안에서 읽고, 맞춘 자료만 서버로 보냅니다.
+ *  개인정보는 콘솔·브라우저 저장소에 남기지 않습니다(칸 맞추기 설정 = 원본 칸 이름만 기억).
+ */
+(function(){
+  'use strict';
+  var api = TAEUI.api, esc = TAEUI.esc;
+  var $ = function(id){ return document.getElementById(id); };
+
+  // [키, 화면 이름, 원본 칸 이름 후보, 옵션]
+  var TARGETS = {
+    cases: { label: '사건', sub: '전체사건 진행현황 › 사건총괄(백데이터)', preview: ['no', 'owner', 'worker', 'kind', 'performer', 'status', 'contractDate', 'fee'],
+      hint: '사건총괄(백데이터) 탭(A~S열)을 고르세요. 개별사건·조회용 탭(IMPORTRANGE·FILTER 수식으로 만든 탭)은 가져오지 않아요 — 아래 「개별사건 진행현황과 비교」에서 확인해요.',
+      fields: [
+        ['no', '연번(사건 고유번호)', ['연번', '사건고유번호', '고유번호', '사건번호'], { req: 1 }], ['owner', '사건 수임자', ['사건수임자', '수임자'], { name: 1 }],
+        ['worker', '근로자', ['근로자', '재해자', '근로자명', '성명']], ['route', '수임경로', ['수임경로', '경로']], ['contractDate', '수임일자', ['수임일자', '수임일']],
+        ['certDate', '제증명 발급일자', ['제증명발급일자', '제증명발급일', '제증명']], ['terms', '약정조건', ['약정조건', '약정']], ['kind', '사건종류', ['사건종류', '종류']],
+        ['diagnosis', '상병명', ['상병명', '상병']], ['performer', '사건 수행자', ['사건수행자', '수행자'], { name: 1 }], ['assignDate', '배정일자', ['배정일자', '배정일']],
+        ['receiptDate', '접수일자', ['접수일자', '접수일']], ['injuryDate', '재해일자', ['재해일자', '재해일']], ['office', '관할', ['관할', '관할지사']],
+        ['officeContact', '지사 담당자 연락처', ['지사담당자연락처', '담당자연락처', '지사담당자']], ['status', '진행상황', ['진행상황', '진행상태', '상태']],
+        ['note', '비고', ['비고', '메모']], ['closeDate', '종결일자', ['종결일자', '종결일']], ['fee', '성공보수', ['성공보수', '보수']],
+        ['ownerCode', '수임자 직원 고유번호', ['수임자코드', '수임자고유번호']], ['performerCode', '수행자 직원 고유번호', ['수행자코드', '수행자고유번호']]
+      ] },
+    staff: { label: '직원', sub: '직원 고유번호·성명·직급·팀', preview: ['code', 'name', 'position', 'team', 'active'],
+      hint: '사건을 가져오기 전에 직원을 먼저 등록하면 수임자·수행자가 직원 고유번호와 바로 연결돼요.',
+      fields: [
+        ['code', '직원 고유번호', ['직원고유번호', '고유번호', '직원코드', '사번', '코드'], { req: 1 }], ['name', '성명', ['성명', '이름', '직원명'], { req: 1 }],
+        ['position', '직급', ['직급', '직위']], ['team', '팀', ['팀', '소속', '소속팀']], ['active', '재직', ['재직', '재직여부', '상태']]
+      ] },
+    clients: { label: '영업처', sub: '명단 총괄(직원별 영업처 명단)', preview: ['staff', 'company', 'branch', 'contact', 'phone', 'terms', 'visitDate'],
+      hint: '직원별로 탭이 나뉘어 있으면 탭을 여러 개 고르고, 「영업담당자」를 「(탭 이름)」으로 맞추세요. 같은 업체는 지우지 않고 「중복 후보」로 표시해요.',
+      fields: [
+        ['staff', '영업담당자(직원)', ['영업담당자', '담당직원', '담당노무사', '직원', '영업자'], { name: 1 }], ['staffCode', '영업담당자 직원 고유번호', ['직원고유번호', '직원코드']],
+        ['company', '업체명', ['업체명', '업체', '회사명', '상호', '거래처', '영업처'], { req: 1 }], ['branch', '지점명', ['지점명', '지점']], ['region', '지역', ['지역']],
+        ['ctype', '업체유형', ['업체유형', '유형', '업종']], ['address', '주소', ['주소']], ['contact', '업체 담당자', ['담당자', '업체담당자', '담당자명']],
+        ['contactTitle', '담당자 직위', ['직위', '담당자직위', '직책']], ['phone', '전화번호', ['전화번호', '연락처', '전화', '휴대폰']], ['terms', '약정조건', ['약정조건', '약정']],
+        ['coop', '협력상태', ['협력상태', '진행상태', '상태']], ['visitDate', '방문일', ['방문일', '방문일자', '방문']], ['lastContact', '최근(기존) 연락일', ['기존연락일', '최근연락일', '연락일', '최종연락일']],
+        ['contactLog', '연락 기록', ['연락기록', '연락내용', '연락이력']], ['referrals', '소개 횟수', ['소개횟수', '소개건수', '소개']], ['note', '비고', ['비고', '메모']]
+      ] },
+    acts: { label: '영업활동', sub: '영업 보고(날짜별 활동)', preview: ['date', 'staff', 'team', 'type', 'company', 'content'],
+      hint: '월별 탭이 여러 개면 함께 고르고, 보고월이 칸에 없으면 「(탭·파일 이름에서 월 찾기)」를 고르세요.',
+      fields: [
+        ['date', '활동일자', ['활동일자', '일자', '날짜', '보고일']], ['month', '보고월', ['보고월', '월'], { month: 1 }], ['staff', '직원', ['직원', '성명', '이름', '보고자', '담당자'], { name: 1 }],
+        ['staffCode', '직원 고유번호', ['직원고유번호', '직원코드']], ['team', '소속팀', ['소속팀', '팀', '소속']], ['type', '활동 유형', ['활동유형', '유형', '구분']],
+        ['company', '방문 업체', ['방문업체', '업체명', '업체', '방문처']], ['content', '활동 내용', ['활동내용', '내용', '보고내용']], ['companion', '동행자', ['동행자', '동행']],
+        ['result', '결과', ['결과', '성과']], ['plan', '향후 계획', ['향후계획', '계획']], ['note', '비고', ['비고', '메모']]
+      ] },
+    mvp: { label: '영업 MVP', sub: '영업 보고 › MVP 기록', preview: ['month', 'team', 'staff', 'title', 'content'],
+      hint: '', fields: [
+        ['month', '월', ['월', '보고월', '기간'], { month: 1 }], ['team', '팀', ['팀', '소속팀']], ['staff', '직원', ['직원', '성명', '이름', 'mvp'], { name: 1 }],
+        ['staffCode', '직원 고유번호', ['직원고유번호']], ['title', '구분', ['구분', '부문', '항목']], ['content', '내용', ['내용', '사유', '실적']], ['note', '비고', ['비고']]
+      ] },
+    expenses: { label: '지출결의서', sub: '드라이브 지출결의서(2026년 11·12월)', preview: ['staff', 'month', 'date', 'account', 'detail', 'method', 'amount'],
+      hint: '드라이브 폴더를 열어 결의서 파일(엑셀·구글 시트)과 영수증(사진·PDF)을 고르세요. 파일·탭 하나가 결의서 1장이 돼요. 원본에 결재 상태가 없으면 「결재확인필요」로 들어가요(승인으로 처리하지 않음).',
+      fields: [
+        ['staff', '작성자(직원)', ['작성자', '성명', '이름', '사용자', '신청자'], { name: 1 }], ['staffCode', '작성자 직원 고유번호', ['직원고유번호']],
+        ['month', '월', ['월', '귀속월', '사용월'], { month: 1 }], ['team', '소속', ['소속', '팀', '부서']], ['position', '직급', ['직급', '직위']],
+        ['date', '사용일자', ['사용일자', '사용일', '일자', '날짜', '거래일']], ['account', '계정과목', ['계정과목', '계정', '과목', '항목']],
+        ['detail', '상세내용', ['상세내용', '내용', '적요', '사용내역', '내역']], ['method', '결제수단', ['결제수단', '결제방법', '지불방법', '카드구분']],
+        ['amount', '금액', ['금액', '사용금액', '지출금액', '합계금액'], { req: 1 }], ['note', '비고', ['비고', '메모']], ['caseNo', '사건번호', ['사건번호', '연번']],
+        ['status', '결재 상태', ['결재상태', '결재', '승인여부']], ['approval', '기존 결재정보', ['결재정보', '결재자', '승인자']]
+      ] }
+  };
+  var ORDER = ['staff', 'cases', 'clients', 'acts', 'mvp', 'expenses'];
+  var ST_LABEL = { new: '새로 등록', same: '같은 자료 있음(건너뜀)', conflict: '내용 다름(검토 필요·건너뜀)', error: '오류(건너뜀)' };
+
+  var S = fresh();
+  function fresh(){ return { target: 'cases', srcTab: 'gsheet', url: '', info: null, drive: null, driveUrl: '', tabs: [], mapping: {}, built: null, report: null, filter: 'problem', shown: 100, busy: '', batches: null, cmp: { url: '', info: null, result: null }, staff: [] }; }
+  TAEUI.clearImport = function(){ S = fresh(); var r = $('impRoot'); if (r) r.innerHTML = ''; };   // 로그아웃하면 불러온 자료를 지움
+
+  function norm(s){ return String(s || '').replace(/\([^)]*\)/g, '').replace(/[\s·.,:/_\-\[\]]/g, '').toLowerCase(); }
+  function T(){ return TARGETS[S.target]; }
+  function fieldOf(k){ return T().fields.filter(function(f){ return f[0] === k; })[0]; }
+
+  async function open(){
+    var root = $('impRoot');
+    if (!root.dataset.ready) { root.dataset.ready = '1'; bind(root); }
+    render();
+    try { S.staff = (await api('staff.list')).staff || []; } catch (e) { S.staff = []; }
+    loadBatches();
+  }
+
+  // ===== 화면 =====
+  function render(){
+    var t = T(), h = '';
+    h += '<div class="page-head"><h1>데이터 가져오기</h1><a class="btn sm ghost" href="#work-settings">업무 설정으로</a></div>';
+    h += '<p class="muted">기존 구글 시트·엑셀·CSV·드라이브 자료를 시스템으로 옮겨요. <b>원본은 읽기만</b> 하고, 검사 결과를 확인한 뒤 실행해야 등록돼요. 같은 자료를 다시 가져와도 중복 등록되지 않고, 가져온 작업은 기록에서 되돌릴 수 있어요.</p>';
+    // 1. 대상
+    h += '<section class="panel"><div class="panel-head"><div><h2>1. 무엇을 가져올까요?</h2><p>권장 순서: 직원 → 사건 → 영업처 → 영업활동·MVP → 지출결의서</p></div></div><div class="imp-targets">' +
+      ORDER.map(function(k){ var x = TARGETS[k]; return '<label class="imp-target' + (S.target === k ? ' on' : '') + '"><input type="radio" name="impTarget" value="' + k + '"' + (S.target === k ? ' checked' : '') + '><b>' + esc(x.label) + '</b><span>' + esc(x.sub) + '</span></label>'; }).join('') +
+      '</div>' + (t.hint ? '<p class="imp-hint">' + esc(t.hint) + '</p>' : '') + '</section>';
+    // 2. 원본
+    h += '<section class="panel"><div class="panel-head"><div><h2>2. 원본 불러오기</h2></div></div>';
+    h += '<div class="imp-srctabs">' + [['gsheet', '구글 스프레드시트'], ['xlsx', '엑셀 파일'], ['csv', 'CSV 파일'], ['drive', '구글 드라이브 폴더']].map(function(x){
+      return '<button type="button" class="' + (S.srcTab === x[0] ? 'btn sm' : 'ghost') + '" data-srctab="' + x[0] + '">' + x[1] + '</button>'; }).join(' ') + '</div>';
+    if (S.srcTab === 'gsheet') {
+      h += '<div class="imp-row"><input id="impUrl" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" value="' + esc(S.url) + '"><button class="btn sm" type="button" data-act="gs-open">탭 목록 보기</button></div>' +
+        '<p class="muted small">서버(Apps Script)를 배포한 구글 계정에 그 시트의 <b>보기 권한</b>이 있어야 해요. 처음 한 번은 Apps Script 편집기에서 <code>authorizeImport</code> 를 실행해 권한을 승인해 주세요.</p>';
+      if (S.info) h += '<div class="imp-tabs"><p><b>' + esc(S.info.title) + '</b> — 가져올 탭을 고르세요(같은 모양의 탭은 여러 개 고를 수 있어요)</p>' + S.info.sheets.map(function(sh, i){
+        return '<label class="imp-tab' + (sh.lookup ? ' lookup' : '') + '"><input type="checkbox" data-gstab="' + i + '"' + (sh._on ? ' checked' : '') + '> ' + esc(sh.name) + ' <span class="muted">(' + sh.rows + '줄)</span>' +
+          (sh.lookup ? ' <span class="chip warn">조회용(수식 ' + esc(sh.formulaFns.join('·')) + ') — 가져오지 마세요</span>' : '') + (sh.hidden ? ' <span class="chip">숨김</span>' : '') + '</label>'; }).join('') +
+        '<div class="imp-row"><button class="btn sm" type="button" data-act="gs-read">고른 탭 읽기</button></div></div>';
+    } else if (S.srcTab === 'xlsx' || S.srcTab === 'csv') {
+      h += '<div class="imp-row"><input id="impFile" type="file" accept="' + (S.srcTab === 'xlsx' ? '.xlsx' : '.csv,.txt') + '"' + (S.srcTab === 'xlsx' ? ' multiple' : '') + '></div><p class="muted small">파일은 이 컴퓨터의 브라우저 안에서만 읽어요. ' + (S.srcTab === 'xlsx' ? '예전 .xls 파일은 엑셀에서 「다른 이름으로 저장 → .xlsx」 후 올려 주세요.' : 'UTF-8·EUC-KR(엑셀 CSV) 모두 읽어요.') + '</p>';
+    } else {
+      h += '<div class="imp-row"><input id="impDrive" type="url" placeholder="https://drive.google.com/drive/folders/…" value="' + esc(S.driveUrl) + '"><button class="btn sm" type="button" data-act="drive-open">폴더 열기</button></div>';
+      if (S.drive) h += driveHtml();
+    }
+    if (S.tabs.length) h += '<p class="status ok">불러온 탭 ' + S.tabs.length + '개 · 원본 ' + S.tabs.reduce(function(a, x){ return a + x.values.length; }, 0) + '줄' + (S.evidence && S.evidence.length ? ' · 영수증 ' + S.evidence.length + '개' : '') + '</p>';
+    h += '<div id="impSrcMsg" class="status bad" hidden></div></section>';
+    // 3·4. 제목 줄 · 칸 맞추기
+    if (S.tabs.length) h += mapHtml();
+    // 5. 검사 결과
+    if (S.report) h += reportHtml();
+    // 기록 · 비교
+    h += batchesHtml() + compareHtml();
+    $('impRoot').innerHTML = h;
+  }
+  function driveHtml(){
+    var d = S.drive, sheetLike = function(f){ return /spreadsheet|ms-excel|csv/.test(f.mime) || /\.(xlsx|csv)$/i.test(f.name); }, img = function(f){ return /^image\/|pdf$/.test(f.mime); };
+    var rows = d.files.map(function(f, i){
+      var kind = sheetLike(f) ? '결의서' : img(f) ? '영수증' : '기타';
+      return '<tr><td><input type="checkbox" data-dfile="' + i + '"' + (f._on ? ' checked' : '') + (kind === '기타' ? ' disabled' : '') + '></td><td>' + esc(f.path || '(맨 위)') + '</td><td>' + esc(f.name) + '</td><td>' + kind + '</td><td class="num">' + Math.ceil(f.size / 1024) + 'KB</td><td>' + esc(String(f.updated || '').slice(0, 10)) + '</td></tr>';
+    }).join('');
+    return '<div class="imp-tabs"><p><b>' + esc(d.folder) + '</b> — 파일 ' + d.files.length + '개. <input id="impDriveQ" type="text" placeholder="이름·폴더로 고르기(예: 2026년 11월)" value="' + esc(S.driveQ || '') + '"> <button class="ghost" type="button" data-act="drive-pick">이름이 맞는 파일 모두 고르기</button></p>' +
+      '<div class="table-wrap imp-scroll"><table><thead><tr><th></th><th>폴더</th><th>파일</th><th>구분</th><th>크기</th><th>수정일</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="imp-row"><button class="btn sm" type="button" data-act="drive-read">고른 파일 읽기</button><span class="muted small">영수증(사진·PDF)은 내용을 읽지 않고 결의서에 연결만 해요(같은 폴더의 결의서에 연결).</span></div></div>';
+  }
+  function guessHeader(values){
+    var syn = {}; T().fields.forEach(function(f){ f[2].forEach(function(s){ syn[norm(s)] = 1; }); });
+    var best = 0, at = 0;
+    for (var r = 0; r < Math.min(values.length, 30); r++) {
+      var sc = values[r].filter(function(c){ return syn[norm(c)]; }).length;
+      if (sc > best) { best = sc; at = r; }
+    }
+    return at;
+  }
+  function headersOf(tab){ return (tab.values[tab.header] || []).map(function(h, i){ return String(h || '').trim() || ('(' + colName(i) + '열)'); }); }
+  function colName(i){ var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+  function autoMap(){
+    var saved = {}; try { saved = JSON.parse(sessionStorage.getItem('imp.map.' + S.target) || '{}'); } catch (e) {}
+    var heads = headersOf(S.tabs[0]), used = {}, m = {};
+    T().fields.forEach(function(f){
+      var sv = saved[f[0]];
+      if (sv && (sv.type !== 'col' || heads.indexOf(sv.header) >= 0)) { m[f[0]] = sv; if (sv.type === 'col') used[sv.header] = 1; return; }
+      var hit = heads.filter(function(h){ return !used[h] && f[2].some(function(s){ return norm(h) === norm(s); }); })[0];
+      if (!hit) hit = heads.filter(function(h){ return !used[h] && norm(h).length >= 2 && f[2].some(function(s){ return norm(s).length >= 3 && norm(h).indexOf(norm(s)) >= 0; }); })[0];
+      if (hit) { m[f[0]] = { type: 'col', header: hit }; used[hit] = 1; }
+    });
+    S.mapping = m;
+  }
+  function mapHtml(){
+    var t = T(), tab0 = S.tabs[0], heads = headersOf(tab0);
+    var h = '<section class="panel"><div class="panel-head"><div><h2>3. 제목 줄 · 4. 칸 맞추기</h2><p>원본의 어느 칸이 시스템의 어느 항목인지 맞춰 주세요. 자동으로 맞춘 것도 꼭 확인해 주세요.</p></div></div>';
+    h += '<div class="imp-row">' + S.tabs.map(function(x, i){ return '<label class="small">' + esc(x.label) + ' 제목 줄 <input type="number" min="1" max="' + Math.max(1, x.values.length) + '" value="' + (x.header + 1) + '" data-header="' + i + '" style="width:64px"></label>'; }).join(' ') + '</div>';
+    S.tabs.forEach(function(x){ if (x.lookup) h += '<p class="status bad">「' + esc(x.label) + '」은(는) 수식으로 만든 조회용 탭이에요. 같은 자료가 두 번 들어갈 수 있으니 원본 탭을 가져와 주세요.</p>'; });
+    var fcol = {}; (tab0.formulaCols || []).forEach(function(c){ fcol[c.col] = c; });
+    var opts = function(k, cur){
+      var f = fieldOf(k), o = '<option value="">(가져오지 않음)</option>';
+      o += heads.map(function(hd){ return '<option value="col:' + esc(hd) + '"' + (cur && cur.type === 'col' && cur.header === hd ? ' selected' : '') + '>' + esc(hd) + '</option>'; }).join('');
+      if (f[3] && f[3].name) { o += '<option value="tab"' + (cur && cur.type === 'tab' ? ' selected' : '') + '>(탭 이름)</option><option value="nameIn"' + (cur && cur.type === 'nameIn' ? ' selected' : '') + '>(탭·파일·폴더 이름에서 직원 이름 찾기)</option>'; }
+      if (f[3] && f[3].month) o += '<option value="monthIn"' + (cur && cur.type === 'monthIn' ? ' selected' : '') + '>(탭·파일·폴더 이름에서 월 찾기)</option>';
+      o += '<option value="fixed"' + (cur && cur.type === 'fixed' ? ' selected' : '') + '>(모든 줄에 같은 값 직접 입력)</option>';
+      return o;
+    };
+    h += '<div class="table-wrap"><table class="imp-map"><thead><tr><th>시스템 항목</th><th>원본 칸</th><th>원본 예시(앞 3줄)</th></tr></thead><tbody>' + t.fields.map(function(f){
+      var cur = S.mapping[f[0]], ex = '', warn = '';
+      if (cur && cur.type === 'col') {
+        var ci = heads.indexOf(cur.header);
+        ex = tab0.values.slice(tab0.header + 1).map(function(r){ return r[ci]; }).filter(function(v){ return String(v || '').trim(); }).slice(0, 3).map(function(v){ return esc(String(v).slice(0, 30)); }).join(' · ');
+        if (fcol[ci] && fcol[ci].fns.length) warn = ' <span class="chip warn">수식 칸(' + esc(fcol[ci].fns.join('·')) + ')</span>';
+      } else if (cur && cur.type === 'fixed') ex = '<input type="text" data-fixed="' + f[0] + '" value="' + esc(cur.value || '') + '" placeholder="값">';
+      else if (cur && cur.type === 'tab') ex = esc(S.tabs.map(function(x){ return x.tab; }).slice(0, 3).join(' · '));
+      return '<tr><td>' + esc(f[1]) + (f[3] && f[3].req ? ' <em>*</em>' : '') + '</td><td><select data-map="' + f[0] + '">' + opts(f[0], cur) + '</select>' + warn + '</td><td class="muted small">' + ex + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+    var missing = t.fields.filter(function(f){ return f[3] && f[3].req && !S.mapping[f[0]]; }).map(function(f){ return f[1]; });
+    h += '<div class="imp-row">' + (missing.length ? '<span class="status bad">꼭 맞춰야 하는 항목: ' + esc(missing.join(', ')) + '</span>' : '') +
+      '<button class="btn" type="button" data-act="check"' + (missing.length || S.busy ? ' disabled' : '') + '>' + (S.busy === 'check' ? '검사 중…' : '5. 검사하기(아직 등록 안 함)') + '</button></div>';
+    h += '<div id="impMapMsg" class="status bad" hidden></div></section>';
+    return h;
+  }
+
+  // ===== 원본 → 가져올 줄 =====
+  var SUMMARY_ROW = /^(합\s*계|소\s*계|총\s*계|누\s*계|계)$/;
+  function build(){
+    var t = T(), out = [], skipped = { empty: 0, summary: 0 };
+    S.tabs.forEach(function(tab){
+      var heads = headersOf(tab), idx = {};
+      heads.forEach(function(hd, i){ if (idx[hd] === undefined) idx[hd] = i; });
+      var where = [tab.path, tab.file, tab.tab].filter(Boolean).join(' / ');
+      for (var r = tab.header + 1; r < tab.values.length; r++) {
+        var line = tab.values[r];
+        if (!line.some(function(c){ return String(c || '').trim(); })) { skipped.empty++; continue; }
+        if (line.slice(0, 4).some(function(c){ return SUMMARY_ROW.test(String(c || '').trim()); })) { skipped.summary++; continue; }
+        var o = { _src: tab.label + ' ' + (r + 1) + '행' };
+        t.fields.forEach(function(f){
+          var m = S.mapping[f[0]]; if (!m) return;
+          if (m.type === 'col') o[f[0]] = idx[m.header] !== undefined ? line[idx[m.header]] : '';
+          else if (m.type === 'tab') o[f[0]] = tab.tab;
+          else if (m.type === 'fixed') o[f[0]] = m.value || '';
+          else if (m.type === 'nameIn') o[f[0]] = staffIn(where);
+          else if (m.type === 'monthIn') o[f[0]] = monthIn(where);
+        });
+        if (S.target === 'expenses') { o.srcKey = (tab.fileId || tab.file || 'upload') + '|' + tab.tab; o.srcName = tab.file ? tab.file + (tab.multi ? ' › ' + tab.tab : '') : tab.tab; o.srcFileId = tab.fileId || ''; }
+        out.push(o);
+      }
+    });
+    return { rows: out, skipped: skipped };
+  }
+  function staffIn(s){
+    var hit = S.staff.filter(function(x){ return x.name && s.indexOf(x.name) >= 0; }).sort(function(a, b){ return b.name.length - a.name.length; });
+    return hit.length ? hit[0].name : '';
+  }
+  function monthIn(s){
+    var m = String(s).match(/(20\d{2})\s*[년.\-_ ]?\s*(\d{1,2})\s*월/) || String(s).match(/(20\d{2})[.\-_](\d{1,2})(?!\d)/);
+    return m ? m[1] + '-' + ('0' + Number(m[2])).slice(-2) : '';
+  }
+  /** 영수증 → 같은 폴더의 결의서(원본키)에 연결. 한 폴더에 결의서가 여러 개면 파일 이름의 직원 이름으로 고름 */
+  function linkEvidence(){
+    if (S.target !== 'expenses' || !S.evidence || !S.evidence.length) return [];
+    var sheetsByPath = {};
+    S.tabs.forEach(function(tab){ if (!tab.fileId) return; (sheetsByPath[tab.path || ''] = sheetsByPath[tab.path || ''] || []).push(tab); });
+    return S.evidence.map(function(f){
+      var cands = sheetsByPath[f.path || ''] || [], pick = null;
+      if (cands.length === 1) pick = cands[0];
+      else if (cands.length > 1) { var nm = staffIn(f.name); if (nm) pick = cands.filter(function(c){ return staffIn([c.path, c.file, c.tab].join('/')) === nm; })[0] || null; }
+      return { srcKey: pick ? (pick.fileId + '|' + pick.tab) : '', fileId: f.id, fileName: f.name, mime: f.mime };
+    });
+  }
+
+  // ===== 검사 · 실행 =====
+  async function runCheck(){
+    var b = build();
+    if (!b.rows.length) { showMsg('impMapMsg', '가져올 줄이 없어요. 제목 줄 번호를 확인해 주세요.'); return; }
+    try { sessionStorage.setItem('imp.map.' + S.target, JSON.stringify(S.mapping)); } catch (e) {}   // 칸 이름만(자료 값 없음)
+    S.busy = 'check'; render();
+    try {
+      var ev = linkEvidence();
+      var rep = await api('import.check', { target: S.target, rows: b.rows.map(strip), evidence: ev });
+      S.built = b; S.evidenceLinked = ev; S.report = rep; S.filter = rep.summary.counts.conflict + rep.summary.counts.error + rep.summary.counts.warn ? 'problem' : 'all'; S.shown = 100;
+    } catch (err) { S.report = null; S.busy = ''; render(); showMsg('impMapMsg', err.message); return; }
+    S.busy = ''; render();
+    var el = $('impReport'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function strip(o){ var c = {}; Object.keys(o).forEach(function(k){ if (k !== '_src') c[k] = typeof o[k] === 'string' ? o[k] : String(o[k] === undefined || o[k] === null ? '' : o[k]); }); return c; }
+  async function runApply(){
+    var c = S.report.summary.counts;
+    if (!c.new) return;
+    var text = T().label + ' ' + c.new + '건을 등록할까요?\n\n· 같은 자료 ' + c.same + '건, 내용이 다른 자료 ' + c.conflict + '건, 오류 ' + c.error + '건은 건너뛰어요(기존 자료는 바꾸지 않음).\n· 원본 시트·파일은 바뀌지 않아요.\n· 나중에 「가져오기 기록」에서 되돌릴 수 있어요.';
+    if (!confirm(text)) return;
+    S.busy = 'apply'; render();
+    try {
+      var r = await api('import.apply', { target: S.target, rows: S.built.rows.map(strip), evidence: S.evidenceLinked, expect: { new: c.new },
+        source: { kind: { gsheet: '구글시트', xlsx: '엑셀', csv: 'CSV', drive: '드라이브' }[S.srcTab], name: S.tabs.map(function(x){ return x.label; }).join(', ').slice(0, 200), where: S.srcTab === 'gsheet' ? S.url : S.srcTab === 'drive' ? S.driveUrl : '' } });
+      S.busy = ''; S.report = null; S.applied = r; render();
+      alert('등록했어요: ' + r.added + '건 (가져오기 ID ' + r.batch + ')');
+      if (TAEUI.workDropCaches) TAEUI.workDropCaches();
+      loadBatches();
+    } catch (err) { S.busy = ''; render(); showMsg('impMapMsg', err.message); }
+  }
+  function reportHtml(){
+    var rep = S.report, c = rep.summary.counts, sm = rep.summary, b = S.built, t = T();
+    var h = '<section class="panel" id="impReport"><div class="panel-head"><div><h2>5. 검사 결과 · 검증 보고서</h2><p>아직 아무것도 등록하지 않았어요. 아래 내용을 확인한 뒤 실행해 주세요.</p></div>' +
+      '<button class="ghost" type="button" data-act="report-xlsx">보고서 엑셀 내려받기</button></div>';
+    h += '<div class="imp-cards">' + [
+      ['원본 줄', b.rows.length + b.skipped.empty + b.skipped.summary], ['빈 줄·합계 줄 제외', b.skipped.empty + b.skipped.summary], ['검사한 줄', c.total],
+      ['새로 등록', c.new, 'ok'], ['같은 자료(건너뜀)', c.same], ['내용 다름(검토)', c.conflict, c.conflict ? 'warn' : ''], ['오류', c.error, c.error ? 'bad' : ''], ['경고 있는 줄', c.warn, c.warn ? 'warn' : '']
+    ].map(function(x){ return '<div class="imp-card ' + (x[2] || '') + '"><span>' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div>';
+    if (c.total !== b.rows.length) h += '<p class="status bad">원본 건수와 검사 건수가 달라요(' + b.rows.length + ' / ' + c.total + ').</p>';
+    h += summaryHtml(sm);
+    // 미리보기
+    var list = rep.rows.map(function(r, i){ return { r: r, i: i }; }).filter(function(x){
+      return S.filter === 'all' || (S.filter === 'problem' ? x.r.st !== 'new' && x.r.st !== 'same' || x.r.warns.length : x.r.st === S.filter);
+    });
+    h += '<div class="imp-row"><label>보기 <select data-act="filter">' + [['problem', '문제 있는 줄'], ['all', '전체'], ['new', '새로 등록'], ['same', '같은 자료'], ['conflict', '내용 다름'], ['error', '오류']].map(function(x){
+      return '<option value="' + x[0] + '"' + (S.filter === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label><span class="muted">' + list.length + '줄</span></div>';
+    var cols = t.preview;
+    h += '<div class="table-wrap imp-scroll"><table class="imp-prev"><thead><tr><th>결과</th><th>원본 위치</th>' + cols.map(function(k){ return '<th>' + esc(fieldOf(k)[1]) + '</th>'; }).join('') + '<th>안내</th></tr></thead><tbody>' +
+      list.slice(0, S.shown).map(function(x){
+        var src = b.rows[x.i], r = x.r;
+        var note = [].concat(r.errs, r.diff.length ? ['다른 칸: ' + r.diff.join(', ')] : [], r.warns, r.dupOf && r.dupOf.length ? ['중복 후보: ' + r.dupOf.join(', ')] : []);
+        return '<tr class="st-' + r.st + '"><td><span class="chip st-' + r.st + '">' + ST_LABEL[r.st] + '</span></td><td class="small">' + esc(src._src) + '</td>' +
+          cols.map(function(k){ var v = r.fix && r.fix[fieldOf(k)[1]] !== undefined ? r.fix[fieldOf(k)[1]] : src[k]; return '<td>' + esc(String(v === undefined ? '' : v).slice(0, 40)) + '</td>'; }).join('') +
+          '<td class="small">' + esc(note.join(' / ')) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+    if (list.length > S.shown) h += '<div class="imp-row"><button class="ghost" type="button" data-act="more">더 보기 (' + (list.length - S.shown) + '줄 남음)</button></div>';
+    h += '<div class="imp-row imp-apply"><button class="btn" type="button" data-act="apply"' + (!c.new || S.busy ? ' disabled' : '') + '>' + (S.busy === 'apply' ? '등록 중…' : '6. 확인했어요 — 새 자료 ' + c.new + '건 등록') + '</button>' +
+      '<span class="muted small">같은 자료·내용이 다른 자료·오류 줄은 등록하지 않아요. 내용이 다른 자료는 사건관리 화면에서 직접 확인해 고쳐 주세요.</span></div></section>';
+    return h;
+  }
+  function tbl(head, rows){ return rows.length ? '<div class="table-wrap"><table><thead><tr>' + head.map(function(x){ return '<th>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.map(function(r){ return '<tr>' + r.map(function(v, i){ return '<td' + (typeof v === 'number' && i ? ' class="num"' : '') + '>' + esc(typeof v === 'number' ? v.toLocaleString('ko-KR') : String(v)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' : ''; }
+  function summaryHtml(sm){
+    var h = '<div class="imp-sum">';
+    if (S.target === 'cases') {
+      h += '<h3>직원별 수임·수행 건수 (원본 기준, 오류 줄 제외)</h3>' + tbl(['직원', '직원 고유번호', '수임', '수행'], sm.byStaff.map(function(s){ return [s.name, s.code || '(연결 안 됨)', s.owner, s.performer]; }));
+      h += '<p>성공보수 합계: <b>' + sm.feeSum.toLocaleString('ko-KR') + '원</b>' + (sm.feeBad ? ' · 숫자가 아닌 성공보수 ' + sm.feeBad + '건(원본 그대로 저장)' : '') + ' · 시스템에 이미 있는 사건 ' + sm.existingTotal + '건</p>';
+      var uk = Object.keys(sm.unknownStaff || {});
+      if (uk.length) h += '<p class="status bad">직원 목록에 없는 이름 ' + uk.length + '명: ' + esc(uk.map(function(k){ return k + '(' + sm.unknownStaff[k] + ')'; }).join(', ')) + ' — 먼저 「직원」을 가져오거나 업무 설정에서 등록한 뒤 다시 검사하면 직원 고유번호로 연결돼요.</p>';
+      var so = Object.keys(sm.statusOdd || {});
+      if (so.length) h += '<p class="status bad">시스템 진행상황 목록에 없는 값: ' + esc(so.map(function(k){ return k + '(' + sm.statusOdd[k] + ')'; }).join(', ')) + ' — 원본 그대로 저장해요.</p>';
+      if (sm.contractByMonth.length) h += '<details><summary>월별 수임 건수(수임일자 기준)</summary>' + tbl(['월', '건수'], sm.contractByMonth) + '</details>';
+    } else if (S.target === 'clients') {
+      h += '<h3>직원별 영업처 건수(새로 등록할 것)</h3>' + tbl(['영업담당자', '건수'], sm.perStaff) + '<p>중복 후보로 표시할 영업처: <b>' + sm.dupCount + '건</b>(지우지 않음) · 시스템에 이미 있는 영업처 ' + sm.existingTotal + '건</p>';
+    } else if (S.target === 'acts') {
+      h += '<details open><summary>월별·직원별 활동 건수</summary>' + tbl(['월', '직원', '건수'], sm.byMonthStaff) + '</details>' + tbl(['활동 유형', '건수'], Object.keys(sm.byType).map(function(k){ return [k, sm.byType[k]]; }));
+    } else if (S.target === 'expenses') {
+      h += '<p>결의서 <b>' + sm.sheets + '장</b> · 영수증 연결 ' + sm.evidenceLinked + '개' + (sm.evidenceUnlinked ? ' · <span class="bad">연결할 결의서를 못 찾은 영수증 ' + sm.evidenceUnlinked + '개</span>' : '') + ' · 영수증 없는 결의서 ' + sm.noEvidence + '장</p>';
+      h += '<h3>월별 지출 합계</h3>' + tbl(['월', '합계(원)'], sm.byMonth) + '<h3>직원별 지출 합계</h3>' + tbl(['작성자', '합계(원)'], sm.byStaff) +
+        '<h3>결제수단별</h3>' + tbl(['결제수단', '합계(원)'], Object.keys(sm.byMethod).map(function(k){ return [k, sm.byMethod[k]]; })) + '<p class="muted small">법인카드는 「법인부담」으로, 그 밖의 결제수단은 개인이 돌려받을 비용으로 구분해 저장해요(이중 지급 방지).</p>';
+    }
+    return h + '</div>';
+  }
+  function reportXlsx(){
+    var rep = S.report, b = S.built, t = T(), c = rep.summary.counts, sm = rep.summary;
+    var sum = [['항목', '값'], ['대상', t.label], ['원본', S.tabs.map(function(x){ return x.label; }).join(', ')], ['검사 시각', new Date().toLocaleString('ko-KR')],
+      ['원본 줄', b.rows.length + b.skipped.empty + b.skipped.summary], ['빈 줄 제외', b.skipped.empty], ['합계 줄 제외', b.skipped.summary], ['검사한 줄', c.total],
+      ['새로 등록', c.new], ['같은 자료(건너뜀)', c.same], ['내용 다름(검토 필요)', c.conflict], ['오류', c.error], ['경고 있는 줄', c.warn]];
+    if (S.target === 'cases') sum.push(['성공보수 합계(원)', sm.feeSum], ['숫자가 아닌 성공보수', sm.feeBad]);
+    var cols = t.preview;
+    var prob = [['결과', '원본 위치'].concat(cols.map(function(k){ return fieldOf(k)[1]; }), ['오류', '다른 칸', '경고'])].concat(rep.rows.map(function(r, i){ return { r: r, i: i }; }).filter(function(x){ return x.r.st !== 'new' && x.r.st !== 'same' || x.r.warns.length; }).map(function(x){
+      return [ST_LABEL[x.r.st], b.rows[x.i]._src].concat(cols.map(function(k){ return String(b.rows[x.i][k] || ''); }), [x.r.errs.join(' / '), x.r.diff.join(', '), x.r.warns.join(' / ')]); }));
+    var sheets = [{ name: '요약', rows: sum }, { name: '문제 자료', rows: prob }];
+    if (S.target === 'cases') sheets.push({ name: '직원별', rows: [['직원', '고유번호', '수임', '수행']].concat(sm.byStaff.map(function(s){ return [s.name, s.code, s.owner, s.performer]; })) });
+    if (S.target === 'expenses') sheets.push({ name: '월별 지출', rows: [['월', '합계']].concat(sm.byMonth) }, { name: '직원별 지출', rows: [['작성자', '합계']].concat(sm.byStaff) });
+    if (S.target === 'clients') sheets.push({ name: '직원별 영업처', rows: [['영업담당자', '건수']].concat(sm.perStaff) });
+    TaeXlsx.download('가져오기검사_' + t.label + '_' + new Date().toISOString().slice(0, 10) + '.xlsx', sheets);
+  }
+
+  // ===== 기록 · 되돌리기 =====
+  async function loadBatches(){
+    try { S.batches = (await api('import.batches')).batches; } catch (e) { S.batches = { error: e.message }; }
+    var el = $('impBatches'); if (el) el.outerHTML = batchesHtml();
+  }
+  var TLABEL = {}; ORDER.forEach(function(k){ TLABEL[k] = TARGETS[k].label; });
+  function batchesHtml(){
+    var b = S.batches, h = '<section class="panel" id="impBatches"><div class="panel-head"><div><h2>가져오기 기록</h2><p>되돌리면 그 작업으로 등록된 줄만 지워요. 가져온 뒤 직접 고친 줄은 지우지 않고 남겨요.</p></div></div>';
+    if (!b) return h + '<p class="muted">불러오는 중…</p></section>';
+    if (b.error) return h + '<div class="status bad">' + esc(/알 수 없는 요청/.test(b.error) ? '서버(Code.gs)를 새 버전으로 바꾸고 배포해야 데이터 가져오기를 쓸 수 있어요.' : b.error) + '</div></section>';
+    if (!b.length) return h + '<p class="none">아직 가져온 기록이 없어요.</p></section>';
+    return h + '<div class="table-wrap"><table><thead><tr><th>일시</th><th>대상</th><th>원본</th><th>원본 줄</th><th>등록</th><th>건너뜀</th><th>검토</th><th>오류</th><th>상태</th><th></th></tr></thead><tbody>' + b.map(function(x){
+      return '<tr><td>' + esc(x.at) + '<div class="muted small">' + esc(x.id) + ' · ' + esc(x.by) + '</div></td><td>' + esc(TLABEL[x.target] || x.target) + '</td><td>' + esc(x.kind) + ' ' + esc(x.name) + '</td><td class="num">' + esc(x.total) + '</td><td class="num">' + esc(x.added) +
+        '</td><td class="num">' + esc(x.same) + '</td><td class="num">' + esc(x.conflict) + '</td><td class="num">' + esc(x.error) + '</td><td>' + esc(x.status) + (x.status === '되돌림' ? '<div class="muted small">' + esc(x.rolledAt) + ' · 지움 ' + esc(x.removed) + (Number(x.kept) ? ' · 남김 ' + esc(x.kept) : '') + '</div>' : '') +
+        '</td><td>' + (x.status === '완료' && Number(x.added) ? '<button class="ghost" type="button" data-rollback="' + esc(x.id) + '">되돌리기</button>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table></div></section>';
+  }
+
+  // ===== 개별사건 진행현황 비교 =====
+  function compareHtml(){
+    var c = S.cmp, h = '<section class="panel"><div class="panel-head"><div><h2>개별사건 진행현황과 비교</h2><p>직원별 개별사건 시트(탭 이름 = 직원 이름)의 연번 목록과 시스템의 「내 사건」(수임·수행) 목록이 같은지 확인해요. 연번만 비교하고 아무것도 쓰지 않아요.</p></div></div>';
+    h += '<div class="imp-row"><input id="impCmpUrl" type="url" placeholder="개별사건 진행현황 스프레드시트 주소" value="' + esc(c.url) + '"><button class="btn sm" type="button" data-act="cmp-open">탭 목록 보기</button></div>';
+    if (c.info) h += '<div class="imp-tabs">' + c.info.sheets.map(function(sh, i){ return '<label class="imp-tab"><input type="checkbox" data-cmptab="' + i + '"' + (sh._on !== false ? ' checked' : '') + '> ' + esc(sh.name) + '</label>'; }).join('') +
+      '<div class="imp-row"><button class="btn sm" type="button" data-act="cmp-run"' + (S.busy === 'cmp' ? ' disabled' : '') + '>' + (S.busy === 'cmp' ? '비교 중…' : '비교하기') + '</button></div></div>';
+    if (c.result) h += tbl(['탭(직원)', '시트 건수', '시스템 건수', '결과', '시트에만 있는 연번', '시스템에만 있는 연번'], c.result.map(function(r){
+      return [r.name, r.sheet, r.system, r.match ? '일치' : '다름', r.onlySheet.join(', '), r.onlySystem.join(', ')]; }));
+    return h + '<div id="impCmpMsg" class="status bad" hidden></div></section>';
+  }
+  var CASE_NO = /^[A-Za-z]{2,6}\d{2,5}-\d{2}-\d{2,5}$/;
+  function nosOf(values){
+    var hr = -1, col = -1;
+    for (var r = 0; r < Math.min(values.length, 30) && hr < 0; r++) values[r].forEach(function(c, i){ if (hr < 0 && norm(c) === '연번') { hr = r; col = i; } });
+    if (col < 0) {   // 제목이 없으면 사건번호 모양이 가장 많은 칸
+      var best = 0; (values[0] || []).forEach(function(_, i){ var n = values.filter(function(l){ return CASE_NO.test(String(l[i] || '').trim()); }).length; if (n > best) { best = n; col = i; } });
+    }
+    if (col < 0) return [];
+    return values.slice(hr + 1).map(function(l){ return String(l[col] || '').trim(); }).filter(Boolean).filter(function(v){ return !/^연번$/.test(v); });
+  }
+  async function runCompare(){
+    var c = S.cmp, picked = c.info.sheets.filter(function(sh){ return sh._on !== false; });
+    if (!picked.length) return;
+    S.busy = 'cmp'; render();
+    try {
+      var tabs = [];
+      for (var i = 0; i < picked.length; i++) {
+        var r = await api('import.source.read', { url: c.url, sheet: picked[i].name });
+        tabs.push({ name: picked[i].name.replace(/\([^)]*\)|개별|사건|진행|현황|_|-/g, '').trim() || picked[i].name, nos: nosOf(r.values) });
+      }
+      c.result = (await api('import.compare', { tabs: tabs })).tabs;
+    } catch (err) { S.busy = ''; render(); showMsg('impCmpMsg', err.message); return; }
+    S.busy = ''; render();
+  }
+
+  // ===== 불러오기 =====
+  function setTabs(list){
+    S.tabs = list.map(function(x){ x.header = guessHeader(x.values); return x; });
+    S.report = null; S.built = null;
+    if (S.tabs.length) autoMap();
+  }
+  async function readGs(){
+    var picked = S.info.sheets.filter(function(sh){ return sh._on; });
+    if (!picked.length) { showMsg('impSrcMsg', '가져올 탭을 골라 주세요.'); return; }
+    if (picked.some(function(sh){ return sh.lookup; }) && !confirm('수식으로 만든 조회용 탭이 들어 있어요. 같은 자료가 두 번 들어갈 수 있어요. 그래도 읽을까요?')) return;
+    S.busy = 'read'; showMsg('impSrcMsg', '읽는 중…', true);
+    try {
+      var out = [];
+      for (var i = 0; i < picked.length; i++) {
+        var r = await api('import.source.read', { url: S.url, sheet: picked[i].name });
+        out.push({ tab: r.sheet, label: r.sheet, values: r.values, formulaCols: r.formulaCols, lookup: picked[i].lookup });
+        if (r.truncated) alert('「' + r.sheet + '」은(는) 너무 커서 앞 20,000줄·80칸까지만 읽었어요. 나눠서 가져와 주세요.');
+      }
+      S.evidence = []; setTabs(out);
+    } catch (err) { S.busy = ''; showMsg('impSrcMsg', err.message); return; }
+    S.busy = ''; render();
+  }
+  async function readFiles(files){
+    var out = [];
+    try {
+      for (var i = 0; i < files.length; i++) {
+        var buf = await files[i].arrayBuffer();
+        var sheets = S.srcTab === 'csv' ? TaeXlsxRead.csv(buf) : await TaeXlsxRead.read(buf);
+        sheets.forEach(function(sh){ out.push({ tab: sh.name, file: files[i].name, label: (files.length > 1 || sheets.length > 1 ? files[i].name + ' › ' : '') + sh.name, values: sh.values, multi: sheets.length > 1 }); });
+      }
+    } catch (err) { showMsg('impSrcMsg', err.message); return; }
+    if (out.length > 1 && !(S.srcTab === 'xlsx' && files.length > 1)) {
+      var names = out.map(function(x, i){ return (i + 1) + '. ' + x.label + ' (' + x.values.length + '줄)'; }).join('\n');
+      var ans = prompt('가져올 시트 번호를 쉼표로 적어 주세요(같은 모양의 시트만).\n\n' + names, '1');
+      if (ans === null) return;
+      var pick = ans.split(/[,\s]+/).map(Number).filter(function(n){ return n >= 1 && n <= out.length; });
+      out = pick.map(function(n){ return out[n - 1]; });
+    }
+    S.evidence = []; setTabs(out); render();
+  }
+  async function readDrive(){
+    var picked = S.drive.files.filter(function(f){ return f._on; });
+    var sheets = picked.filter(function(f){ return /spreadsheet|ms-excel|csv/.test(f.mime) || /\.(xlsx|csv)$/i.test(f.name); });
+    var ev = picked.filter(function(f){ return /^image\/|pdf$/.test(f.mime); });
+    if (!sheets.length) { showMsg('impSrcMsg', '결의서 파일(엑셀·구글 시트)을 1개 이상 골라 주세요.'); return; }
+    S.busy = 'read';
+    try {
+      var out = [];
+      for (var i = 0; i < sheets.length; i++) {
+        var f = sheets[i]; showMsg('impSrcMsg', '읽는 중… (' + (i + 1) + '/' + sheets.length + ') ' + f.name, true);
+        var r = await api('import.drive.read', { id: f.id }), list;
+        if (r.kind === 'gsheet') list = r.sheets;
+        else { var buf = TaeXlsxRead.b64ToBuf(r.base64); list = /\.csv$/i.test(f.name) ? TaeXlsxRead.csv(buf) : await TaeXlsxRead.read(buf); }
+        list = list.filter(function(sh){ return !sh.hidden && sh.values.some(function(l){ return l.some(function(c){ return String(c || '').trim(); }); }); });
+        list.forEach(function(sh){ out.push({ tab: sh.name, file: f.name, fileId: f.id, path: f.path, label: (f.path ? f.path + ' / ' : '') + f.name + (list.length > 1 ? ' › ' + sh.name : ''), values: sh.values, multi: list.length > 1 }); });
+      }
+      S.evidence = ev; setTabs(out);
+    } catch (err) { S.busy = ''; showMsg('impSrcMsg', err.message); return; }
+    S.busy = ''; render();
+  }
+
+  function showMsg(id, text, good){ var el = $(id); if (!el) return; el.textContent = text || ''; el.hidden = !text; el.className = 'status ' + (good ? 'ok' : 'bad'); }
+
+  function bind(root){
+    root.addEventListener('change', function(e){
+      var t = e.target;
+      if (t.name === 'impTarget') { S.target = t.value; S.report = null; if (S.tabs.length) { S.tabs.forEach(function(x){ x.header = guessHeader(x.values); }); autoMap(); } render(); return; }
+      if (t.dataset.gstab !== undefined) { S.info.sheets[Number(t.dataset.gstab)]._on = t.checked; return; }
+      if (t.dataset.cmptab !== undefined) { S.cmp.info.sheets[Number(t.dataset.cmptab)]._on = t.checked; return; }
+      if (t.dataset.dfile !== undefined) { S.drive.files[Number(t.dataset.dfile)]._on = t.checked; return; }
+      if (t.dataset.header !== undefined) { var x = S.tabs[Number(t.dataset.header)]; x.header = Math.max(0, Math.min(x.values.length - 1, Number(t.value) - 1)); if (Number(t.dataset.header) === 0) autoMap(); S.report = null; render(); return; }
+      if (t.dataset.map !== undefined) {
+        var v = t.value, k = t.dataset.map;
+        if (!v) delete S.mapping[k];
+        else if (v.indexOf('col:') === 0) S.mapping[k] = { type: 'col', header: v.slice(4) };
+        else S.mapping[k] = { type: v, value: '' };
+        S.report = null; render(); return;
+      }
+      if (t.dataset.fixed !== undefined) { S.mapping[t.dataset.fixed].value = t.value; S.report = null; return; }
+      if (t.id === 'impFile') { if (t.files.length) readFiles(Array.prototype.slice.call(t.files)); return; }
+      if (t.dataset.act === 'filter') { S.filter = t.value; S.shown = 100; render(); return; }
+    });
+    root.addEventListener('input', function(e){
+      if (e.target.id === 'impUrl') S.url = e.target.value.trim();
+      if (e.target.id === 'impDrive') S.driveUrl = e.target.value.trim();
+      if (e.target.id === 'impCmpUrl') S.cmp.url = e.target.value.trim();
+      if (e.target.id === 'impDriveQ') S.driveQ = e.target.value;
+    });
+    root.addEventListener('click', async function(e){
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.srctab) { S.srcTab = b.dataset.srctab; render(); return; }
+      if (b.dataset.rollback) {
+        var id = b.dataset.rollback;
+        if (!confirm('이 가져오기로 등록된 자료를 지울까요?\n(가져온 뒤 직접 고친 줄은 남겨요. 원본 시트는 그대로예요.)')) return;
+        b.disabled = true;
+        try { var r = await api('import.rollback', { id: id }); alert('되돌렸어요: ' + r.removed + '줄 지움' + (r.kept ? ', 고친 ' + r.kept + '줄은 남김' : '')); if (TAEUI.workDropCaches) TAEUI.workDropCaches(); }
+        catch (err) { alert(err.message); }
+        loadBatches(); return;
+      }
+      var act = b.dataset.act;
+      if (act === 'gs-open' || act === 'cmp-open') {
+        var isCmp = act === 'cmp-open', url = isCmp ? S.cmp.url : S.url;
+        if (!url) return;
+        b.disabled = true;
+        try { var info = await api('import.source.sheets', { url: url }); if (isCmp) { S.cmp.info = info; S.cmp.result = null; info.sheets.forEach(function(sh){ sh._on = !sh.hidden; }); } else S.info = info; render(); }
+        catch (err) { b.disabled = false; showMsg(isCmp ? 'impCmpMsg' : 'impSrcMsg', err.message); }
+        return;
+      }
+      if (act === 'gs-read') return readGs();
+      if (act === 'drive-open') {
+        if (!S.driveUrl) return; b.disabled = true;
+        try { S.drive = await api('import.drive.list', { url: S.driveUrl }); render(); } catch (err) { b.disabled = false; showMsg('impSrcMsg', err.message); }
+        return;
+      }
+      if (act === 'drive-pick') {
+        var q = String(S.driveQ || '').trim(); if (!q) return;
+        var words = q.split(/\s+/);
+        S.drive.files.forEach(function(f){ var s = (f.path + '/' + f.name).replace(/\s+/g, ''); if (words.every(function(w){ return s.indexOf(w.replace(/\s+/g, '')) >= 0; })) f._on = true; });
+        render(); return;
+      }
+      if (act === 'drive-read') return readDrive();
+      if (act === 'check') return runCheck();
+      if (act === 'apply') return runApply();
+      if (act === 'more') { S.shown += 200; render(); return; }
+      if (act === 'report-xlsx') return reportXlsx();
+      if (act === 'cmp-run') return runCompare();
+    });
+  }
+
+  window.TaeImport = { open: open, _state: function(){ return S; }, _nosOf: nosOf, _monthIn: monthIn };
+})();

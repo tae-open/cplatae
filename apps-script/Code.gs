@@ -17,7 +17,7 @@
  */
 
 // 서버 코드 버전 — 화면이 이 값을 보고 '예전 서버' 안내를 띄움. Code.gs 를 바꿀 때마다 올림
-var SERVER_VERSION = '20261230';
+var SERVER_VERSION = '20261231';
 var SHEET_USERS = '계정';
 var SHEET_LOG = '발급기록';
 var USER_HEADERS = ['아이디', '이름', '역할', '상태', '솔트', '비밀번호해시', '비밀번호변경필요', '생성일', '마지막로그인'];
@@ -161,6 +161,7 @@ function setup() {
   if (seeded) console.log('정보공개 팩스 수신처 최초 등록: 추가 ' + seeded.added + '건, 건너뜀 ' + seeded.skipped + '건');
   foiContentSheet_();   // 정보공개 기본 청구 내용(처음 한 번 기본값 4개 등록, 이미 있으면 그대로)
   [SHEET_STAFF, SHEET_PERMS, SHEET_CASES, SHEET_CASE_HIST, SHEET_ACCESS].forEach(wmSheet_);   // 업무관리 시트(없으면 만듦, 있으면 그대로)
+  imSheet_(SHEET_IMPORT_LOG); Object.keys(IM_TABLES).forEach(function (k) { imSheet_(IM_TABLES[k].sheet); });   // 데이터 가져오기 시트
   var users = readUsers_();
   var hasAdmin = users.some(function (u) { return u.role === '관리자'; });
   if (hasAdmin) {
@@ -1299,7 +1300,7 @@ var CASE_FIELDS = [
   ['assignDate', '배정일자'], ['receiptDate', '접수일자'], ['injuryDate', '재해일자'], ['office', '관할'], ['officeContact', '지사 담당자 연락처'],
   ['status', '진행상황'], ['note', '비고'], ['closeDate', '종결일자'], ['fee', '성공보수'],
   ['ownerCode', '수임자코드'], ['performerCode', '수행자코드'], ['sourceId', '영업처ID'], ['createdBy', '등록자'], ['createdAt', '등록일시'],
-  ['updatedBy', '수정자'], ['updatedAt', '수정일시'], ['statusAt', '상태변경일시'], ['deleted', '삭제']
+  ['updatedBy', '수정자'], ['updatedAt', '수정일시'], ['statusAt', '상태변경일시'], ['deleted', '삭제'], ['importId', '가져오기ID']
 ];
 var CASE_HEADERS = CASE_FIELDS.map(function (f) { return f[1]; });
 var CI = {}; CASE_FIELDS.forEach(function (f, i) { CI[f[0]] = i; });
@@ -1724,4 +1725,581 @@ function dashboardSummary_(req) {
   if (ctx.has('caseAll')) out.all = count(cases);
   if (req.boot) bootInfo_(ctx, out);
   return out;
+}
+
+
+// =====================================================================
+// 데이터 가져오기(관리자) — 기존 구글 시트·엑셀·CSV·드라이브 자료를 시스템 시트로 옮김
+//  - 원본은 읽기만 함(원본 시트·드라이브 파일에 쓰기·삭제 없음)
+//  - 검사(import.check)는 아무것도 쓰지 않음 → 관리자가 결과를 확인한 뒤 실행(import.apply)
+//  - 같은 자료를 다시 가져와도 중복 등록 안 됨(사건=연번, 나머지=원본 내용 지문)
+//  - 이미 있는 자료와 내용이 다르면 덮어쓰지 않고 '검토 필요'로 건너뜀
+//  - 가져온 줄마다 가져오기ID를 붙여 그 작업만 되돌릴 수 있음(가져온 뒤 고친 줄은 되돌리지 않고 알려 줌)
+//  - 결재 상태가 원본에서 확인되지 않으면 승인으로 처리하지 않음('결재확인필요')
+//  - 개인정보는 로그에 남기지 않음
+// =====================================================================
+var SHEET_IMPORT_LOG = '가져오기기록';
+var IMPORT_LOG_HEADERS = ['가져오기ID', '일시', '계정', '대상', '원본종류', '원본이름', '원본위치', '원본건수', '등록', '건너뜀(같은자료)', '검토필요(다른내용)', '오류',
+                          '상태', '되돌린일시', '되돌린계정', '되돌린건수', '되돌리지않음(수정됨)', '메모'];
+function imFields_(list) { return list.map(function (x) { return x.split(':'); }); }
+var IM_TABLES = {
+  clients: { sheet: '영업처', label: '영업처', idPrefix: 'C', fields: imFields_([
+    'id:관리번호', 'staff:영업담당자', 'staffCode:영업담당자코드', 'company:업체명', 'branch:지점명', 'region:지역', 'ctype:업체유형', 'address:주소',
+    'contact:담당자', 'contactTitle:담당자직위', 'phone:전화번호', 'terms:약정조건', 'coop:협력상태', 'visitDate:방문일', 'lastContact:최근연락일',
+    'contactLog:연락기록', 'referrals:소개횟수', 'nextContact:다음연락예정일', 'note:비고', 'dupOf:중복후보', 'fp:원본지문',
+    'createdBy:등록자', 'createdAt:등록일시', 'updatedBy:수정자', 'updatedAt:수정일시', 'deleted:삭제', 'importId:가져오기ID']) },
+  acts: { sheet: '영업활동', label: '영업활동', idPrefix: 'A', fields: imFields_([
+    'id:활동ID', 'date:활동일자', 'month:보고월', 'staff:직원', 'staffCode:직원코드', 'team:팀', 'type:활동유형', 'company:방문업체', 'clientId:영업처관리번호',
+    'content:내용', 'companion:동행자', 'result:결과', 'plan:향후계획', 'note:비고', 'fp:원본지문', 'createdBy:등록자', 'createdAt:등록일시', 'importId:가져오기ID']) },
+  mvp: { sheet: '영업MVP', label: '영업 MVP', idPrefix: 'M', fields: imFields_([
+    'id:MVP_ID', 'month:월', 'team:팀', 'staff:직원', 'staffCode:직원코드', 'title:구분', 'content:내용', 'note:비고', 'fp:원본지문',
+    'createdBy:등록자', 'createdAt:등록일시', 'importId:가져오기ID']) },
+  expenses: { sheet: '지출결의서', label: '지출결의서', idPrefix: 'E', fields: imFields_([
+    'id:결의서ID', 'month:월', 'staff:작성자', 'staffCode:작성자코드', 'team:소속', 'position:직급', 'status:상태', 'approval:기존결재정보', 'total:합계',
+    'srcKey:원본키', 'srcName:원본파일', 'srcFileId:원본파일ID', 'createdBy:등록자', 'createdAt:등록일시', 'updatedBy:수정자', 'updatedAt:수정일시', 'importId:가져오기ID']) },
+  expItems: { sheet: '지출상세', label: '지출상세', idPrefix: 'D', fields: imFields_([
+    'id:상세ID', 'expId:결의서ID', 'line:순번', 'date:사용일자', 'account:계정과목', 'detail:상세내용', 'method:결제수단', 'amount:금액', 'corp:법인부담',
+    'note:비고', 'caseNo:사건번호', 'createdAt:등록일시', 'importId:가져오기ID']) },
+  evidence: { sheet: '증빙자료', label: '증빙자료', idPrefix: 'V', fields: imFields_([
+    'id:증빙ID', 'expId:결의서ID', 'itemId:상세ID', 'fileId:드라이브파일ID', 'fileName:파일명', 'mime:형식', 'createdBy:등록자', 'createdAt:등록일시', 'importId:가져오기ID']) }
+};
+var EXP_STATUS = ['임시저장', '제출', '결재대기', '승인', '반려', '정산완료', '결재확인필요'];
+var IM_TARGETS = ['cases', 'staff', 'clients', 'acts', 'mvp', 'expenses'];
+var IM_MAX_ROWS = 20000;
+
+ROUTES['import.source.sheets'] = imSourceSheets_;
+ROUTES['import.source.read'] = imSourceRead_;
+ROUTES['import.drive.list'] = imDriveList_;
+ROUTES['import.drive.read'] = imDriveRead_;
+ROUTES['import.check'] = imCheck_;
+ROUTES['import.apply'] = imApply_;
+ROUTES['import.batches'] = imBatches_;
+ROUTES['import.rollback'] = imRollback_;
+ROUTES['import.compare'] = imCompare_;
+
+/** 편집기에서 한 번 실행: 다른 스프레드시트·드라이브 폴더를 읽는 권한을 승인(데이터 가져오기 전에 필요) */
+function authorizeImport() {
+  SpreadsheetApp.openById(SpreadsheetApp.getActiveSpreadsheet().getId());
+  DriveApp.getRootFolder();
+  imSheet_(SHEET_IMPORT_LOG); Object.keys(IM_TABLES).forEach(function (k) { imSheet_(IM_TABLES[k].sheet); });
+  console.log('데이터 가져오기 권한 승인 완료');
+}
+
+function imSheet_(name) {
+  if (MEMO.sheets[name]) return MEMO.sheets[name];
+  var headers = name === SHEET_IMPORT_LOG ? IMPORT_LOG_HEADERS : null;
+  Object.keys(IM_TABLES).forEach(function (k) { if (IM_TABLES[k].sheet === name) headers = IM_TABLES[k].fields.map(function (f) { return f[1]; }); });
+  var sh = ensureSheet_(ss_(), name, headers);
+  if (sh.getRange(1, 1).getNote() !== 'text') { sh.getRange(1, 1, sh.getMaxRows(), headers.length).setNumberFormat('@'); sh.getRange(1, 1).setNote('text'); }
+  return (MEMO.sheets[name] = sh);
+}
+function imRows_(key) {
+  var t = IM_TABLES[key], sh = imSheet_(t.sheet), n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, t.fields.length).getValues().map(function (r, i) {
+    var o = { row: i + 2 }; t.fields.forEach(function (f, k) { o[f[0]] = plain_(cell_(r[k])); }); return o;
+  });
+}
+function imCellOut_(v) { v = v === null || v === undefined ? '' : String(v); return /^[=+\-@]/.test(v) ? "'" + v : v; }   // 수식으로 바뀌지 않게
+function imAppend_(name, width, rows) {
+  if (!rows.length) return;
+  var sh = name === SHEET_CASES ? wmSheet_(name) : imSheet_(name);
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, width).setValues(rows.map(function (r) { return r.map(imCellOut_); }));
+}
+
+// ----- 원본 읽기(읽기 전용) -----
+function imSpreadsheetId_(v) {
+  v = String(v || '').trim();
+  var m = v.match(/\/spreadsheets\/d\/([A-Za-z0-9_-]{20,})/) || v.match(/^([A-Za-z0-9_-]{25,})$/);
+  if (!m) throw appError_('구글 스프레드시트 주소를 확인해 주세요. (https://docs.google.com/spreadsheets/d/… 형식)');
+  return m[1];
+}
+function imOpen_(v) {
+  try { return SpreadsheetApp.openById(imSpreadsheetId_(v)); }
+  catch (e) {
+    if (e && e.code) throw e;
+    throw appError_('스프레드시트를 열 수 없어요. ① 서버(Apps Script)를 배포한 구글 계정에 그 시트의 보기 권한이 있는지 ② 편집기에서 authorizeImport 를 한 번 실행해 권한을 승인했는지 확인해 주세요.');
+  }
+}
+var IM_LOOKUP_FN = /\b(IMPORTRANGE|FILTER|QUERY|SORT|UNIQUE|ARRAYFORMULA|VLOOKUP|XLOOKUP|INDEX|MATCH|COUNTIFS?|SUMIFS?)\s*\(/ig;
+function imFormulaFns_(formulas) {
+  var found = {};
+  formulas.forEach(function (row) { row.forEach(function (f) { if (f) { var m; IM_LOOKUP_FN.lastIndex = 0; while ((m = IM_LOOKUP_FN.exec(f))) found[m[1].toUpperCase()] = 1; } }); });
+  return Object.keys(found);
+}
+function imSourceSheets_(req) {
+  auth_(req, { admin: true });
+  var ss = imOpen_(req.url);
+  return { id: ss.getId(), title: ss.getName(), sheets: ss.getSheets().map(function (sh) {
+    var rows = sh.getLastRow(), cols = sh.getLastColumn(), fns = [];
+    if (rows && cols) fns = imFormulaFns_(sh.getRange(1, 1, Math.min(rows, 5), Math.min(cols, 60)).getFormulas());
+    return { name: sh.getName(), rows: rows, cols: cols, hidden: sh.isSheetHidden(), formulaFns: fns,
+             lookup: fns.some(function (f) { return /IMPORTRANGE|FILTER|QUERY|SORT|UNIQUE|ARRAYFORMULA/.test(f); }) };
+  }) };
+}
+function imSourceRead_(req) {
+  auth_(req, { admin: true });
+  var ss = imOpen_(req.url), sh = ss.getSheetByName(String(req.sheet || ''));
+  if (!sh) throw appError_('그 이름의 시트(탭)가 없어요.');
+  return imReadSheet_(sh, ss);
+}
+function imReadSheet_(sh, ss) {
+  var rows = Math.min(sh.getLastRow(), IM_MAX_ROWS + 30), cols = Math.min(sh.getLastColumn(), 80);
+  if (!rows || !cols) return { title: ss.getName(), sheet: sh.getName(), values: [], formulaCols: [] };
+  var range = sh.getRange(1, 1, rows, cols), values = range.getDisplayValues(), formulas = range.getFormulas();
+  var fcols = [];
+  for (var c = 0; c < cols; c++) {
+    var n = 0, fns = {};
+    for (var r = 0; r < rows; r++) if (formulas[r][c]) { n++; var m; IM_LOOKUP_FN.lastIndex = 0; while ((m = IM_LOOKUP_FN.exec(formulas[r][c]))) fns[m[1].toUpperCase()] = 1; }
+    if (n) fcols.push({ col: c, count: n, fns: Object.keys(fns) });
+  }
+  return { id: ss.getId(), title: ss.getName(), sheet: sh.getName(), values: values, formulaCols: fcols, truncated: sh.getLastRow() > rows || sh.getLastColumn() > cols };
+}
+function imFolderId_(v) {
+  v = String(v || '').trim();
+  var m = v.match(/\/folders\/([A-Za-z0-9_-]{15,})/) || v.match(/^([A-Za-z0-9_-]{20,})$/);
+  if (!m) throw appError_('구글 드라이브 폴더 주소를 확인해 주세요. (https://drive.google.com/drive/folders/… 형식)');
+  return m[1];
+}
+function imDriveList_(req) {
+  auth_(req, { admin: true });
+  var root;
+  try { root = DriveApp.getFolderById(imFolderId_(req.url)); }
+  catch (e) { if (e && e.code) throw e; throw appError_('드라이브 폴더를 열 수 없어요. 서버를 배포한 구글 계정에 그 폴더의 보기 권한이 있는지 확인해 주세요.'); }
+  var out = [], stack = [{ f: root, path: '' }], guard = 0;
+  while (stack.length && out.length < 2000 && guard++ < 300) {
+    var cur = stack.shift(), it = cur.f.getFiles();
+    while (it.hasNext() && out.length < 2000) {
+      var f = it.next();
+      out.push({ id: f.getId(), name: f.getName(), mime: f.getMimeType(), size: f.getSize(), updated: toIso_(f.getLastUpdated()), path: cur.path });
+    }
+    var sub = cur.f.getFolders();
+    while (sub.hasNext()) { var d = sub.next(); stack.push({ f: d, path: (cur.path ? cur.path + '/' : '') + d.getName() }); }
+  }
+  return { folder: root.getName(), files: out };
+}
+function imDriveRead_(req) {
+  auth_(req, { admin: true });
+  var f;
+  try { f = DriveApp.getFileById(String(req.id || '')); } catch (e) { throw appError_('드라이브 파일을 열 수 없어요.'); }
+  var mime = f.getMimeType();
+  if (mime === MimeType.GOOGLE_SHEETS) {
+    var ss = SpreadsheetApp.openById(f.getId());
+    return { kind: 'gsheet', name: f.getName(), sheets: ss.getSheets().map(function (sh) { var r = imReadSheet_(sh, ss); return { name: r.sheet, values: r.values }; }) };
+  }
+  if (f.getSize() > 15 * 1024 * 1024) throw appError_('파일이 너무 커요(15MB 넘음).');
+  if (!/spreadsheetml|ms-excel|csv|text\/plain/.test(mime) && !/\.(xlsx|csv)$/i.test(f.getName())) throw appError_('엑셀(xlsx)·CSV·구글 시트 파일만 읽을 수 있어요. 영수증(사진·PDF)은 증빙으로 연결만 해요.');
+  return { kind: 'file', name: f.getName(), mime: mime, base64: Utilities.base64Encode(f.getBlob().getBytes()) };
+}
+
+// ----- 값 정리 -----
+function imDate_(v) {
+  v = String(v || '').trim();
+  if (!v) return { v: '' };
+  var m = v.match(/^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*[.일]?\s*(\([^)]*\))?$/) || v.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (!m) { var y2 = v.match(/^(\d{2})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\.?$/); if (y2) m = [0, (Number(y2[1]) > 50 ? '19' : '20') + y2[1], y2[2], y2[3]]; }
+  if (!m) return { v: v, bad: true };
+  var y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  var dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return { v: v, bad: true };
+  return { v: y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2) };
+}
+function imMonth_(v) {
+  v = String(v || '').trim(); if (!v) return { v: '' };
+  var m = v.match(/^(\d{4})\s*[-./년]\s*(\d{1,2})\s*월?$/) || v.match(/^(\d{4})(\d{2})$/);
+  if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) return { v: m[1] + '-' + ('0' + Number(m[2])).slice(-2) };
+  var d = imDate_(v); if (!d.bad && d.v) return { v: d.v.slice(0, 7) };
+  return { v: v, bad: true };
+}
+function imAmount_(v) {
+  v = String(v || '').trim(); if (!v) return { v: '' };
+  var d = v.replace(/[,\s원₩]/g, '');
+  if (/^\(\d+\)$/.test(d)) d = '-' + d.slice(1, -1);
+  if (!/^-?\d{1,13}(\.\d+)?$/.test(d)) return { v: v, bad: true };
+  return { v: String(Number(d)) };
+}
+function imText_(v, max) { return String(v === null || v === undefined ? '' : v).replace(/\r\n?/g, '\n').trim().slice(0, max || 2000); }
+function imNorm_(v) { return String(v || '').replace(/\s+/g, '').replace(/\(주\)|㈜|주식회사/g, '').toLowerCase(); }
+function imDigits_(v) { return String(v || '').replace(/\D/g, ''); }
+function imFp_(obj, keys) {
+  var s = keys.map(function (k) { return imText_(obj[k]).replace(/\s+/g, ' '); }).join('\u241f');
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)).slice(0, 22);
+}
+function imStaffMap_() {
+  var byName = {}, byCode = {};
+  readStaff_(true).forEach(function (s) { byCode[s.code] = s; (byName[s.name] = byName[s.name] || []).push(s); });
+  return { byName: byName, byCode: byCode };
+}
+/** 이름·코드 → 직원. 못 찾으면 이름만 남기고 경고 */
+function imStaff_(sm, name, code, warn, label) {
+  name = imText_(name, 30); code = imText_(code, 12).toUpperCase();
+  if (code) {
+    if (sm.byCode[code]) return { name: name || sm.byCode[code].name, code: code };
+    warn.push(label + ' 직원 고유번호(' + code + ')가 직원 목록에 없음');
+    return { name: name, code: '' };
+  }
+  if (!name) return { name: '', code: '' };
+  var hit = sm.byName[name.replace(/\s+/g, '')] || sm.byName[name];
+  if (hit && hit.length === 1) return { name: name, code: hit[0].code };
+  warn.push(hit ? label + ' 같은 이름 직원이 여러 명(' + name + ') — 코드로 지정 필요' : label + ' 직원 목록에 없는 이름(' + name + ')');
+  return { name: name, code: '' };
+}
+function imNextId_(prefix, rows, n) {
+  var max = 0; rows.forEach(function (r) { var m = String(r.id || '').match(/^[A-Z](\d+)$/); if (m && Number(m[1]) > max) max = Number(m[1]); });
+  var out = []; for (var i = 1; i <= n; i++) { var s = String(max + i); while (s.length < 5) s = '0' + s; out.push(prefix + s); }
+  return out;
+}
+
+// ----- 검사(쓰지 않음) -----
+/**
+ * req.target, req.rows(관리자가 칸을 맞춘 원본 줄: {_src: 원본 행번호, 필드: 값}) →
+ *  rows[i] = { st: new|same|conflict|error, errs, warns, diff(칸 이름만), dupOf, fix(정리된 값 중 원본과 다른 것) }
+ *  summary = 검증 보고서 숫자
+ */
+function imCheck_(req) {
+  auth_(req, { admin: true });
+  return imEvaluate_(req).report;
+}
+function imEvaluate_(req) {
+  var target = String(req.target || '');
+  if (IM_TARGETS.indexOf(target) < 0) throw appError_('가져올 대상을 골라 주세요.');
+  var rows = Array.isArray(req.rows) ? req.rows : [];
+  if (!rows.length) throw appError_('가져올 자료가 없어요.');
+  if (rows.length > IM_MAX_ROWS) throw appError_('한 번에 ' + IM_MAX_ROWS + '줄까지 가져올 수 있어요. 나눠서 가져와 주세요.');
+  var sm = imStaffMap_();
+  var fn = { cases: imEvalCases_, staff: imEvalStaff_, clients: imEvalClients_, acts: imEvalActs_, mvp: imEvalMvp_, expenses: imEvalExpenses_ }[target];
+  var ev = fn(rows, sm, req);
+  var counts = { total: rows.length, new: 0, same: 0, conflict: 0, error: 0, warn: 0 };
+  ev.results.forEach(function (r) { counts[r.st]++; if (r.warns.length) counts.warn++; });
+  ev.summary.counts = counts;
+  return { report: { target: target, rows: ev.results, summary: ev.summary }, plan: ev.plan };
+}
+function imRes_() { return { st: 'new', errs: [], warns: [], diff: [], fix: {} }; }
+function imFix_(res, field, orig, out, key) { if (String(orig || '').trim() !== out.v && !out.bad) res.fix[key || field] = out.v; if (out.bad) res.warns.push(field + ' 형식을 알 수 없어 원본 그대로 둠'); return out.v; }
+
+function imEvalCases_(rows, sm) {
+  var existing = {}; readCases_(true).forEach(function (c) { existing[c.no] = c; });
+  var seen = {}, results = [], plan = [], byStaff = {}, feeSum = 0, feeBad = 0, months = {}, statusOdd = {}, unknownStaff = {};
+  var cmp = CASE_FIELDS.slice(0, 19).map(function (f) { return f[0]; });
+  rows.forEach(function (src, i) {
+    var res = imRes_(), o = {};
+    o.no = imText_(src.no, 40);
+    if (!o.no) { res.st = 'error'; res.errs.push('연번(사건 고유번호)이 비어 있음'); results.push(res); return; }
+    if (seen[o.no] !== undefined) { res.st = 'error'; res.errs.push('원본 안에서 연번이 중복(' + (seen[o.no] + 1) + '번째 줄과 같음)'); results.push(res); return; }
+    seen[o.no] = i;
+    ['worker', 'route', 'terms', 'kind', 'diagnosis', 'office', 'officeContact', 'status', 'note'].forEach(function (k) { o[k] = imText_(src[k], k === 'note' ? 2000 : 300); });
+    CASE_DATE_FIELDS.forEach(function (k) { o[k] = imFix_(res, CASE_LABEL[k], src[k], imDate_(src[k]), k); });
+    o.fee = imFix_(res, '성공보수', src.fee, imAmount_(src.fee), 'fee');
+    var ow = imStaff_(sm, src.owner, src.ownerCode, res.warns, '수임자'), pf = imStaff_(sm, src.performer, src.performerCode, res.warns, '수행자');
+    o.owner = ow.name; o.ownerCode = ow.code; o.performer = pf.name; o.performerCode = pf.code;
+    if (!o.worker) res.warns.push('근로자 성명이 비어 있음');
+    if (o.status && CASE_STATUS.indexOf(o.status) < 0) { res.warns.push('진행상황 값(' + o.status + ')이 시스템 목록에 없음 — 원본 그대로 저장'); statusOdd[o.status] = (statusOdd[o.status] || 0) + 1; }
+    if (ow.name && !ow.code) unknownStaff[ow.name] = (unknownStaff[ow.name] || 0) + 1;
+    if (pf.name && !pf.code) unknownStaff[pf.name] = (unknownStaff[pf.name] || 0) + 1;
+    var ex = existing[o.no];
+    if (ex) {
+      res.diff = cmp.filter(function (k) { return k !== 'no' && String(ex[k] || '') !== String(o[k] || ''); }).map(function (k) { return CASE_LABEL[k]; });
+      res.st = res.diff.length ? 'conflict' : 'same';
+    } else plan.push(o);
+    // 보고서 숫자(원본 전체 기준 — 건너뛰는 줄 포함)
+    [['owner', ow], ['performer', pf]].forEach(function (p) {
+      if (!p[1].name) return; var k = p[1].name; byStaff[k] = byStaff[k] || { name: k, code: p[1].code, owner: 0, performer: 0 }; byStaff[k][p[0]]++;
+    });
+    if (o.fee && /^-?\d+(\.\d+)?$/.test(o.fee)) feeSum += Number(o.fee); else if (o.fee) feeBad++;
+    if (o.contractDate && /^\d{4}-\d{2}/.test(o.contractDate)) { var mk = o.contractDate.slice(0, 7); months[mk] = (months[mk] || 0) + 1; }
+    results.push(res);
+  });
+  return { results: results, plan: plan, summary: {
+    byStaff: Object.keys(byStaff).sort().map(function (k) { return byStaff[k]; }), feeSum: feeSum, feeBad: feeBad,
+    contractByMonth: Object.keys(months).sort().map(function (k) { return [k, months[k]]; }), statusOdd: statusOdd, unknownStaff: unknownStaff,
+    existingTotal: Object.keys(existing).length } };
+}
+function imEvalStaff_(rows, sm) {
+  var seen = {}, results = [], plan = [];
+  rows.forEach(function (src, i) {
+    var res = imRes_(), code = imText_(src.code, 12).toUpperCase().replace(/\s+/g, ''), name = imText_(src.name, 30);
+    if (!/^[A-Z]{2,6}\d{2,5}$/.test(code)) { res.st = 'error'; res.errs.push('직원 고유번호 형식이 아님(예: TAE001)'); results.push(res); return; }
+    if (!name) { res.st = 'error'; res.errs.push('성명이 비어 있음'); results.push(res); return; }
+    if (seen[code] !== undefined) { res.st = 'error'; res.errs.push('원본 안에서 직원 고유번호가 중복'); results.push(res); return; }
+    seen[code] = i;
+    var position = imText_(src.position, 10); if (position && STAFF_POSITIONS.indexOf(position) < 0) { res.warns.push('직급(' + position + ')이 목록에 없어 「직원」으로 저장'); position = '직원'; }
+    var o = { code: code, name: name, position: position || '직원', team: imText_(src.team, 30), active: /퇴사/.test(src.active || '') ? '퇴사' : '재직' };
+    var ex = sm.byCode[code];
+    if (ex) { res.diff = [['name', '성명'], ['position', '직급'], ['team', '팀']].filter(function (f) { return String(ex[f[0]] || '') !== String(o[f[0]] || ''); }).map(function (f) { return f[1]; }); res.st = res.diff.length ? 'conflict' : 'same'; }
+    else plan.push(o);
+    results.push(res);
+  });
+  return { results: results, plan: plan, summary: { existingTotal: Object.keys(sm.byCode).length } };
+}
+/** 영업처: 다시 가져와도 중복 안 됨(원본 지문) + 다른 직원 명단과 겹치는 업체는 지우지 않고 '중복후보'로 표시 */
+function imEvalClients_(rows, sm) {
+  var keys = ['staff', 'staffCode', 'company', 'branch', 'region', 'ctype', 'address', 'contact', 'contactTitle', 'phone', 'terms', 'coop', 'visitDate', 'lastContact', 'contactLog', 'referrals', 'note'];
+  var old = imRows_('clients').filter(function (c) { return c.deleted !== 'Y'; }), fps = {}, byName = {}, byPhone = {};
+  old.forEach(function (c) { if (c.fp) fps[c.fp] = c; imIndexClient_(byName, byPhone, c, c.id); });
+  var results = [], plan = [], seenFp = {}, perStaff = {}, dupCount = 0;
+  rows.forEach(function (src, i) {
+    var res = imRes_(), o = {};
+    keys.forEach(function (k) { o[k] = imText_(src[k], k === 'contactLog' || k === 'note' ? 3000 : 300); });
+    o.fp = imFp_(o, keys);
+    if (!o.company) { res.st = 'error'; res.errs.push('업체명이 비어 있음'); results.push(res); return; }
+    o.visitDate = imFix_(res, '방문일', src.visitDate, imDate_(src.visitDate), 'visitDate');
+    o.lastContact = imFix_(res, '최근연락일', src.lastContact, imDate_(src.lastContact), 'lastContact');
+    if (o.referrals) { var n = imAmount_(o.referrals); o.referrals = imFix_(res, '소개횟수', src.referrals, n, 'referrals'); }
+    var st = imStaff_(sm, src.staff, src.staffCode, res.warns, '영업담당자'); o.staff = st.name; o.staffCode = st.code;
+    if (!o.staff) res.warns.push('영업담당자가 비어 있음');
+    if (fps[o.fp]) { res.st = 'same'; results.push(res); return; }
+    if (seenFp[o.fp] !== undefined) { res.st = 'same'; res.warns.push('원본 안에서 완전히 같은 줄(' + (seenFp[o.fp] + 1) + '번째 줄)'); results.push(res); return; }
+    seenFp[o.fp] = i;
+    var cands = imClientDup_(byName, byPhone, o);
+    if (cands.length) { res.dupOf = cands; res.warns.push('업체명 또는 전화번호가 같은 영업처가 있음 — 중복 검토 대상으로 표시(삭제하지 않음)'); dupCount++; }
+    o._i = i; o.dupOf = cands.join(','); plan.push(o);
+    imIndexClient_(byName, byPhone, o, '#' + (i + 1));
+    var sk = o.staff || '(담당자 없음)'; perStaff[sk] = (perStaff[sk] || 0) + 1;
+    results.push(res);
+  });
+  return { results: results, plan: plan, summary: { perStaff: Object.keys(perStaff).sort().map(function (k) { return [k, perStaff[k]]; }), dupCount: dupCount, existingTotal: old.length } };
+}
+function imIndexClient_(byName, byPhone, c, ref) {
+  var n = imNorm_(c.company) + '|' + imNorm_(c.branch), p = imDigits_(c.phone);
+  (byName[n] = byName[n] || []).push(ref);
+  if (p.length >= 8) (byPhone[p] = byPhone[p] || []).push(ref);
+}
+function imClientDup_(byName, byPhone, o) {
+  var out = {}, n = imNorm_(o.company) + '|' + imNorm_(o.branch), p = imDigits_(o.phone);
+  (byName[n] || []).forEach(function (r) { out[r] = 1; });
+  if (p.length >= 8) (byPhone[p] || []).forEach(function (r) { out[r] = 1; });
+  return Object.keys(out);
+}
+function imEvalActs_(rows, sm) {
+  var keys = ['date', 'month', 'staff', 'staffCode', 'team', 'type', 'company', 'content', 'companion', 'result', 'plan', 'note'];
+  var fps = {}; imRows_('acts').forEach(function (a) { if (a.fp) fps[a.fp] = 1; });
+  var results = [], plan = [], seen = {}, byMonthStaff = {}, byType = {};
+  rows.forEach(function (src, i) {
+    var res = imRes_(), o = {};
+    keys.forEach(function (k) { o[k] = imText_(src[k], k === 'content' || k === 'note' || k === 'plan' || k === 'result' ? 3000 : 300); });
+    o.fp = imFp_(o, keys);
+    o.date = imFix_(res, '활동일자', src.date, imDate_(src.date), 'date');
+    o.month = o.month ? imFix_(res, '보고월', src.month, imMonth_(src.month), 'month') : (/^\d{4}-\d{2}/.test(o.date) ? o.date.slice(0, 7) : '');
+    if (!o.date && !o.month) res.warns.push('활동일자·보고월이 모두 비어 있음');
+    if (!o.content && !o.type && !o.company) { res.st = 'error'; res.errs.push('활동 내용·유형·방문업체가 모두 비어 있음'); results.push(res); return; }
+    var st = imStaff_(sm, src.staff, src.staffCode, res.warns, '직원'); o.staff = st.name; o.staffCode = st.code;
+    if (fps[o.fp]) { res.st = 'same'; results.push(res); return; }
+    if (seen[o.fp] !== undefined) { res.st = 'same'; res.warns.push('원본 안에서 완전히 같은 줄'); results.push(res); return; }
+    seen[o.fp] = i; plan.push(o);
+    var k = (o.month || '?') + '|' + (o.staff || '?'); byMonthStaff[k] = (byMonthStaff[k] || 0) + 1;
+    byType[o.type || '(없음)'] = (byType[o.type || '(없음)'] || 0) + 1;
+    results.push(res);
+  });
+  return { results: results, plan: plan, summary: { byMonthStaff: Object.keys(byMonthStaff).sort().map(function (k) { var p = k.split('|'); return [p[0], p[1], byMonthStaff[k]]; }), byType: byType } };
+}
+function imEvalMvp_(rows, sm) {
+  var keys = ['month', 'team', 'staff', 'staffCode', 'title', 'content', 'note'];
+  var fps = {}; imRows_('mvp').forEach(function (a) { if (a.fp) fps[a.fp] = 1; });
+  var results = [], plan = [], seen = {};
+  rows.forEach(function (src, i) {
+    var res = imRes_(), o = {};
+    keys.forEach(function (k) { o[k] = imText_(src[k], 2000); });
+    o.fp = imFp_(o, keys);
+    o.month = imFix_(res, '월', src.month, imMonth_(src.month), 'month');
+    if (!o.staff && !o.content) { res.st = 'error'; res.errs.push('직원·내용이 모두 비어 있음'); results.push(res); return; }
+    var st = imStaff_(sm, src.staff, src.staffCode, res.warns, '직원'); o.staff = st.name; o.staffCode = st.code;
+    if (fps[o.fp] || seen[o.fp] !== undefined) { res.st = 'same'; results.push(res); return; }
+    seen[o.fp] = i; plan.push(o); results.push(res);
+  });
+  return { results: results, plan: plan, summary: {} };
+}
+/**
+ * 지출결의서: 원본 한 줄 = 지출 한 건. 같은 원본키(파일·시트)를 가진 줄을 결의서 1장으로 묶음.
+ * 결재 상태는 원본에 명확한 값(승인·반려·정산완료 등)이 있을 때만 그대로, 아니면 '결재확인필요'.
+ * req.evidence = [{srcKey, fileId, fileName, mime}] 영수증(드라이브 파일) — 같은 원본키의 결의서에 연결
+ */
+function imEvalExpenses_(rows, sm, req) {
+  var old = {}; imRows_('expenses').forEach(function (e) { if (e.srcKey) old[e.srcKey] = e; });
+  var oldItems = {}; imRows_('expItems').forEach(function (d) { (oldItems[d.expId] = oldItems[d.expId] || []).push(d); });
+  var groups = {}, order = [], results = [];
+  rows.forEach(function (src, i) {
+    var res = imRes_(), o = {};
+    o.srcKey = imText_(src.srcKey, 300) || 'upload';
+    o.srcName = imText_(src.srcName, 300); o.srcFileId = imText_(src.srcFileId, 100);
+    o.date = imFix_(res, '사용일자', src.date, imDate_(src.date), 'date');
+    o.month = src.month ? imFix_(res, '월', src.month, imMonth_(src.month), 'month') : (/^\d{4}-\d{2}/.test(o.date) ? o.date.slice(0, 7) : '');
+    o.account = imText_(src.account, 100); o.detail = imText_(src.detail, 1000); o.method = imText_(src.method, 50);
+    o.note = imText_(src.note, 1000); o.caseNo = imText_(src.caseNo, 40);
+    o.amount = imFix_(res, '금액', src.amount, imAmount_(src.amount), 'amount');
+    o.corp = /법인/.test(o.method) ? 'Y' : (o.method ? 'N' : '');   // 법인카드 = 법인 부담(반환 대상 아님)
+    o.team = imText_(src.team, 30); o.position = imText_(src.position, 10); o.approval = imText_(src.approval, 300); o.statusRaw = imText_(src.status, 30);
+    var st = imStaff_(sm, src.staff, src.staffCode, res.warns, '작성자'); o.staff = st.name; o.staffCode = st.code;
+    if (!o.amount) { res.st = 'error'; res.errs.push('금액이 비어 있음'); results.push(res); return; }
+    if (!/^-?\d+(\.\d+)?$/.test(o.amount)) { res.st = 'error'; res.errs.push('금액이 숫자가 아님'); results.push(res); return; }
+    if (!o.date) res.warns.push('사용일자가 비어 있음');
+    if (!o.staff) res.warns.push('작성자가 비어 있음');
+    if (!o.month) res.warns.push('월을 알 수 없음');
+    if (!groups[o.srcKey]) { groups[o.srcKey] = { key: o.srcKey, items: [], resIdx: [] }; order.push(o.srcKey); }
+    o._i = i; groups[o.srcKey].items.push(o); groups[o.srcKey].resIdx.push(results.length);
+    results.push(res);
+  });
+  var plan = [], byMonth = {}, byStaff = {}, byMethod = {}, evidence = Array.isArray(req.evidence) ? req.evidence : [], evLinked = 0, evUnlinked = 0;
+  order.forEach(function (k) {
+    var g = groups[k], first = g.items[0], total = 0;
+    g.items.forEach(function (it) { total += Number(it.amount); });
+    var heads = {}; g.items.forEach(function (it) { ['staff', 'staffCode', 'month', 'team', 'position', 'approval', 'statusRaw'].forEach(function (f) { if (!heads[f] && it[f]) heads[f] = it[f]; }); });
+    var status = EXP_STATUS.indexOf(heads.statusRaw) >= 0 && heads.statusRaw !== '결재확인필요' ? heads.statusRaw : '결재확인필요';
+    if (status === '결재확인필요') g.resIdx.forEach(function (ri) { if (results[ri].warns.indexOf('결재 상태 확인 안 됨 → 결재확인필요') < 0) results[ri].warns.push('결재 상태 확인 안 됨 → 결재확인필요'); });
+    var ex = old[k];
+    if (ex) {
+      var exTotal = (oldItems[ex.id] || []).reduce(function (a, d) { return a + Number(d.amount || 0); }, 0);
+      var same = (oldItems[ex.id] || []).length === g.items.length && Math.abs(exTotal - total) < 0.5;
+      g.resIdx.forEach(function (ri) { if (results[ri].st === 'new') { results[ri].st = same ? 'same' : 'conflict'; if (!same) results[ri].diff = ['같은 원본 결의서가 이미 있지만 건수·합계가 다름']; } });
+    } else {
+      var head = { srcKey: k, srcName: first.srcName, srcFileId: first.srcFileId, staff: heads.staff || '', staffCode: heads.staffCode || '', month: heads.month || '',
+                   team: heads.team || '', position: heads.position || '', approval: heads.approval || '', status: status, total: String(total) };
+      var ev = evidence.filter(function (e) { return e && e.srcKey === k && e.fileId; });
+      plan.push({ head: head, items: g.items, evidence: ev });
+    }
+    var mk = heads.month || '(월 모름)', sk = heads.staff || '(작성자 모름)';
+    byMonth[mk] = (byMonth[mk] || 0) + total; byStaff[sk] = (byStaff[sk] || 0) + total;
+    g.items.forEach(function (it) { var m = it.method || '(없음)'; byMethod[m] = (byMethod[m] || 0) + Number(it.amount); });
+  });
+  evidence.forEach(function (e) { if (e && groups[e.srcKey]) evLinked++; else evUnlinked++; });
+  return { results: results, plan: plan, summary: {
+    sheets: order.length, byMonth: Object.keys(byMonth).sort().map(function (k) { return [k, byMonth[k]]; }),
+    byStaff: Object.keys(byStaff).sort().map(function (k) { return [k, byStaff[k]]; }), byMethod: byMethod,
+    evidenceLinked: evLinked, evidenceUnlinked: evUnlinked,
+    noEvidence: order.filter(function (k) { return !evidence.some(function (e) { return e && e.srcKey === k; }); }).length } };
+}
+
+// ----- 실행 -----
+function imApply_(req) {
+  var me = auth_(req, { admin: true });
+  var out;
+  withLock_(function () {
+    MEMO.cases = null;
+    var ev = imEvaluate_(req), rep = ev.report, c = rep.summary.counts;
+    if (req.expect && (req.expect.new !== c.new)) throw appError_('검사한 뒤 자료가 바뀌었어요(새로 등록할 건수가 달라짐). 다시 검사해 주세요.');
+    var batch = 'IMP-' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyyMMdd-HHmmss') + '-' + Math.floor(Math.random() * 900 + 100);
+    var now = stamp_(), added = imWrite_(rep.target, ev.plan, batch, now, me);
+    var src = req.source || {};
+    imSheet_(SHEET_IMPORT_LOG).appendRow([batch, kstNow_(), me.id, rep.target, safe_(src.kind, 20), safe_(src.name, 200), safe_(src.where, 300),
+      c.total, added, c.same, c.conflict, c.error, '완료', '', '', '', '', safe_(req.memo, 300)].map(imCellOut_));
+    out = { batch: batch, added: added, counts: c };
+  });
+  return out;
+}
+function imWrite_(target, plan, batch, now, me) {
+  if (!plan.length) return 0;
+  var by = 'import:' + me.id;
+  if (target === 'cases') {
+    var rows = plan.map(function (o) {
+      var r = CASE_HEADERS.map(function () { return ''; });
+      Object.keys(o).forEach(function (k) { if (CI[k] !== undefined) r[CI[k]] = o[k]; });
+      r[CI.createdBy] = by; r[CI.createdAt] = now; r[CI.updatedBy] = by; r[CI.updatedAt] = now; r[CI.statusAt] = now; r[CI.importId] = batch;
+      return r;
+    });
+    imAppend_(SHEET_CASES, CASE_HEADERS.length, rows); MEMO.cases = null;
+    return rows.length;
+  }
+  if (target === 'staff') {
+    var t0 = kstNow_(), srows = plan.map(function (o) { return [o.code, o.name, o.position, o.team, '', o.active, t0, t0, 'import:' + batch]; });   // 수정자 칸에 가져오기ID(되돌리기용)
+    imAppend_(SHEET_STAFF, STAFF_HEADERS.length, srows); cacheDrop_('staff');
+    return srows.length;
+  }
+  if (target === 'expenses') {
+    var heads = [], items = [], evs = [];
+    var hid = imNextId_('E', imRows_('expenses'), plan.length), did = imNextId_('D', imRows_('expItems'), plan.reduce(function (a, g) { return a + g.items.length; }, 0));
+    var vid = imNextId_('V', imRows_('evidence'), plan.reduce(function (a, g) { return a + g.evidence.length; }, 0)), di = 0, vi = 0;
+    plan.forEach(function (g, gi) {
+      var h = g.head; h.id = hid[gi]; h.createdBy = by; h.createdAt = now; h.updatedBy = by; h.updatedAt = now; h.importId = batch;
+      heads.push(h);
+      g.items.forEach(function (it, k) { items.push({ id: did[di++], expId: h.id, line: String(k + 1), date: it.date, account: it.account, detail: it.detail, method: it.method,
+        amount: it.amount, corp: it.corp, note: it.note, caseNo: it.caseNo, createdAt: now, importId: batch }); });
+      g.evidence.forEach(function (e) { evs.push({ id: vid[vi++], expId: h.id, itemId: '', fileId: imText_(e.fileId, 100), fileName: imText_(e.fileName, 300), mime: imText_(e.mime, 100), createdBy: by, createdAt: now, importId: batch }); });
+    });
+    imAppendObjs_('expenses', heads); imAppendObjs_('expItems', items); imAppendObjs_('evidence', evs);
+    return items.length;
+  }
+  var t = IM_TABLES[target], ids = imNextId_(t.idPrefix, imRows_(target), plan.length);
+  var idOf = {}; plan.forEach(function (o, k) { o.id = ids[k]; if (o._i !== undefined) idOf['#' + (o._i + 1)] = o.id; });
+  plan.forEach(function (o) {
+    if (o.dupOf) o.dupOf = o.dupOf.split(',').map(function (r) { return idOf[r] || r; }).filter(function (r) { return r !== o.id; }).join(',');
+    o.createdBy = by; o.createdAt = now; o.updatedBy = by; o.updatedAt = now; o.importId = batch;
+  });
+  imAppendObjs_(target, plan);
+  return plan.length;
+}
+function imAppendObjs_(key, objs) {
+  var t = IM_TABLES[key];
+  imAppend_(t.sheet, t.fields.length, objs.map(function (o) { return t.fields.map(function (f) { return o[f[0]] === undefined ? '' : o[f[0]]; }); }));
+}
+
+// ----- 기록 · 되돌리기 -----
+function imBatches_(req) {
+  auth_(req, { admin: true });
+  var sh = imSheet_(SHEET_IMPORT_LOG), n = sh.getLastRow() - 1;
+  if (n < 1) return { batches: [] };
+  var rows = sh.getRange(2, 1, n, IMPORT_LOG_HEADERS.length).getValues().map(function (r) { return r.map(function (v) { return plain_(cell_(v)); }); });
+  return { batches: rows.reverse().slice(0, 200).map(function (r) {
+    return { id: r[0], at: r[1], by: r[2], target: r[3], kind: r[4], name: r[5], total: r[7], added: r[8], same: r[9], conflict: r[10], error: r[11],
+             status: r[12], rolledAt: r[13], rolledBy: r[14], removed: r[15], kept: r[16], memo: r[17] };
+  }) };
+}
+function imRollback_(req) {
+  var me = auth_(req, { admin: true });
+  var id = String(req.id || ''), out;
+  if (!/^IMP-\d{8}-\d{6}-\d{3}$/.test(id)) throw appError_('가져오기 기록을 다시 골라 주세요.');
+  withLock_(function () {
+    var log = imSheet_(SHEET_IMPORT_LOG), n = log.getLastRow() - 1, at = -1, target = '';
+    if (n > 0) log.getRange(2, 1, n, 13).getValues().forEach(function (r, i) { if (plain_(cell_(r[0])) === id) { at = i + 2; target = cell_(r[3]); if (cell_(r[12]) === '되돌림') at = -2; } });
+    if (at === -2) throw appError_('이미 되돌린 작업이에요.');
+    if (at < 0) throw appError_('그 가져오기 기록이 없어요.');
+    var removed = 0, kept = 0;
+    var del = function (sheet, rows, edited) {
+      var drop = rows.filter(function (r) { if (edited(r)) { kept++; return false; } return true; }).map(function (r) { return r.row; }).sort(function (a, b) { return b - a; });
+      imDeleteRows_(sheet, drop); removed += drop.length;
+    };
+    if (target === 'cases') {
+      del(wmSheet_(SHEET_CASES), readCases_(true).filter(function (c) { return c.importId === id; }), function (c) { return c.updatedAt !== c.createdAt || c.deleted === 'Y'; });
+      MEMO.cases = null;
+    } else if (target === 'staff') {
+      // 관리자가 가져온 뒤 고치면 수정자가 바뀜 → 그 줄은 남김. 사건이 연결된 직원도 남김
+      var used = {}; readCases_(true).forEach(function (c) { used[c.ownerCode] = 1; used[c.performerCode] = 1; });
+      var sr = wmRows_(SHEET_STAFF, STAFF_HEADERS.length).map(function (r, i) { return { row: i + 2, by: cell_(r[8]), code: plain_(cell_(r[0])).toUpperCase(), account: cell_(r[4]) }; });
+      del(wmSheet_(SHEET_STAFF), sr.filter(function (r) { return r.by === 'import:' + id; }), function (r) { return r.account || used[r.code]; });
+      cacheDrop_('staff');
+    } else if (target === 'expenses') {
+      var heads = imRows_('expenses').filter(function (e) { return e.importId === id; });
+      var editedIds = {}; heads.forEach(function (e) { if (e.updatedAt !== e.createdAt) editedIds[e.id] = 1; });
+      del(imSheet_(IM_TABLES.evidence.sheet), imRows_('evidence').filter(function (v) { return v.importId === id; }), function (v) { return editedIds[v.expId]; });
+      del(imSheet_(IM_TABLES.expItems.sheet), imRows_('expItems').filter(function (d) { return d.importId === id; }), function (d) { return editedIds[d.expId]; });
+      del(imSheet_(IM_TABLES.expenses.sheet), heads, function (e) { return editedIds[e.id]; });
+    } else if (IM_TABLES[target]) {
+      del(imSheet_(IM_TABLES[target].sheet), imRows_(target).filter(function (o) { return o.importId === id; }), function (o) { return o.updatedAt && o.updatedAt !== o.createdAt; });
+    }
+    log.getRange(at, 13, 1, 5).setValues([['되돌림', kstNow_(), me.id, String(removed), String(kept)]]);
+    out = { removed: removed, kept: kept };
+  });
+  return out;
+}
+function imDeleteRows_(sh, rowsDesc) {
+  // 붙어 있는 줄은 한 번에 지움(아래쪽부터)
+  var i = 0;
+  while (i < rowsDesc.length) {
+    var end = rowsDesc[i], start = end; i++;
+    while (i < rowsDesc.length && rowsDesc[i] === start - 1) { start = rowsDesc[i]; i++; }
+    sh.deleteRows(start, end - start + 1);
+  }
+}
+
+// ----- 비교 검증: 개별사건 진행현황(직원별 탭) ↔ 시스템 사건 -----
+/** req.tabs = [{name: 탭이름(직원 이름), nos: [그 탭의 연번들]}] → 직원별로 시스템의 수임·수행 사건과 비교(개인정보 없이 연번만) */
+function imCompare_(req) {
+  auth_(req, { admin: true });
+  var cases = readCases_(), tabs = Array.isArray(req.tabs) ? req.tabs.slice(0, 100) : [];
+  return { tabs: tabs.map(function (t) {
+    var name = imText_(t.name, 30).replace(/\s+/g, ''), want = {};
+    (t.nos || []).forEach(function (n) { n = imText_(n, 40); if (n) want[n] = 1; });
+    var mine = {}; cases.forEach(function (c) { if (c.owner.replace(/\s+/g, '') === name || c.performer.replace(/\s+/g, '') === name) mine[c.no] = 1; });
+    var onlySheet = Object.keys(want).filter(function (n) { return !mine[n]; }), onlySys = Object.keys(mine).filter(function (n) { return !want[n]; });
+    return { name: t.name, sheet: Object.keys(want).length, system: Object.keys(mine).length, onlySheet: onlySheet.slice(0, 200), onlySystem: onlySys.slice(0, 200),
+             match: !onlySheet.length && !onlySys.length };
+  }) };
 }

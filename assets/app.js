@@ -13,6 +13,7 @@
     'foi-recipients': { view: 'foircp', title: '정보공개 청구 팩스 수신처 관리', admin: true },
     'foi-contents': { view: 'foicon', title: '정보공개 청구 내용 관리', admin: true },
     'work-settings': { view: 'worksettings', title: '업무 설정(직원·권한)', admin: true },
+    'work-import': { view: 'workimport', title: '데이터 가져오기', admin: true },
     'my-records': { alias: 'records' }, 'all-records': { alias: 'records' },   // 예전 주소
     // 예전 업무 주소 → 정보공개 청구시스템(이 유형들은 그 안의 청구 유형으로 옮김)
     'average-wage': { alias: 'disclosure' }, 'hearing-loss': { alias: 'disclosure' },
@@ -46,7 +47,7 @@
   }
 
   TAEUI.onAuthLost = function(text){
-    me = null; TAEUI.me = null; if (TAEUI.clearWork) TAEUI.clearWork(); if (TAEUI.clearIssue) TAEUI.clearIssue(); if (TAEUI.clearDisclosure) TAEUI.clearDisclosure(); if (TAEUI.clearFactsheet) TAEUI.clearFactsheet(); show('viewLogin'); msg('loginMsg', text || '다시 로그인해 주세요.');
+    me = null; TAEUI.me = null; if (TAEUI.clearWork) TAEUI.clearWork(); if (TAEUI.clearImport) TAEUI.clearImport(); if (TAEUI.clearIssue) TAEUI.clearIssue(); if (TAEUI.clearDisclosure) TAEUI.clearDisclosure(); if (TAEUI.clearFactsheet) TAEUI.clearFactsheet(); show('viewLogin'); msg('loginMsg', text || '다시 로그인해 주세요.');
   };
 
   // ===== 로그인 =====
@@ -114,6 +115,7 @@
     try { await api('logout'); } catch(e){}
     TAEUI.setSession(null); me = null; TAEUI.me = null;
     if (TAEUI.clearWork) TAEUI.clearWork();               // 사건 목록·상세(근로자·상병명)도 화면에서 지움
+    if (TAEUI.clearImport) TAEUI.clearImport();           // 불러온 원본 자료도 지움
     if (TAEUI.clearIssue) TAEUI.clearIssue();
     if (TAEUI.clearDisclosure) TAEUI.clearDisclosure();   // 정보공개 청구 입력값·신분증도 지움
     if (TAEUI.clearFactsheet) TAEUI.clearFactsheet();     // 사실관계확인서 입력값도 지움
@@ -158,6 +160,7 @@
     if (r.view === 'dashboard' && window.TaeWork) TaeWork.dashboard();
     if (r.view === 'cases' && window.TaeWork) TaeWork.cases();
     if (r.view === 'worksettings' && window.TaeWork) TaeWork.settings();
+    if (r.view === 'workimport' && window.TaeImport) TaeImport.open();
     if (r.view === 'records') TaeRecords.open(me);
     if (r.view === 'users') loadUsers();
     window.scrollTo(0, 0);

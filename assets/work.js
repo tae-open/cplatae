@@ -209,6 +209,7 @@
     }
   }
   function dropCaches(){ W.listCache = {}; W.dashHtml = ''; }   // 사건을 등록·수정·삭제하면 기억한 목록을 버림
+  TAEUI.workDropCaches = dropCaches;   // 데이터 가져오기·되돌리기 뒤에도 버림
   function caseTable(rows, compact){
     return '<table class="cs-table"><thead><tr><th>연번</th><th>진행상황</th><th>근로자</th><th>사건종류</th><th>수임자</th><th>수행자</th><th>수임일자</th>' +
       (compact ? '' : '<th>배정일자</th><th>접수일자</th><th>관할</th><th>성공보수</th>') + '</tr></thead><tbody>' +
@@ -429,7 +430,7 @@
     var root = $('wsetRoot'), p = A.perms;
     var accOpts = function(sel){ return '<option value="">(로그인 안 함)</option>' + p.accounts.map(function(a){ return '<option value="' + esc(a.id) + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.id) + ' · ' + esc(a.name) + '</option>'; }).join(''); };
     var e = A.edit || { isNew: true, code: '', name: '', position: '노무사', team: '', account: '', active: true };
-    var html = '<div class="page-head"><h1>업무 설정 <span class="step">직원 · 권한</span></h1></div><div class="status" id="wsMsg" role="status" hidden></div>' +
+    var html = '<div class="page-head"><h1>업무 설정 <span class="step">직원 · 권한</span></h1><a class="btn sm" href="#work-import">데이터 가져오기</a></div><div class="status" id="wsMsg" role="status" hidden></div>' +
       '<section class="panel"><div class="panel-head"><div><h2>직원</h2><p>직원 고유번호(예: TAE001)는 사건 고유번호 앞부분이 돼요. 로그인하는 직원은 계정을 연결하면 「내 사건」이 보여요.</p></div></div>' +
       '<div class="table-wrap"><table><thead><tr><th>고유번호</th><th>성명</th><th>직급</th><th>팀</th><th>연결 계정</th><th>재직</th><th></th></tr></thead><tbody>' +
       (A.staff.length ? A.staff.map(function(s){

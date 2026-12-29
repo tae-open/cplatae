@@ -601,3 +601,31 @@ body.cs-lock{overflow:hidden}
 .perm-table th{white-space:normal;min-width:64px;font-size:11px}
 .perm-table td .muted{font-size:11px}
 @media (max-width:640px){.cs-filters .wide2{grid-column:1/-1}.cs-drawer{padding:14px 14px 24px}.dash-grid{grid-template-columns:repeat(2,1fr)}.cs-actions{width:100%}}
+
+/* ===== 데이터 가져오기 ===== */
+.imp-targets{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-top:8px}
+.imp-target{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line,#d9dee7);border-radius:10px;padding:10px 12px;cursor:pointer;background:#fff}
+.imp-target input{position:absolute;opacity:0;pointer-events:none}
+.imp-target span{font-size:12px;color:#6b7280}
+.imp-target.on{border-color:#1f3a6b;box-shadow:0 0 0 2px rgba(31,58,107,.15);background:#f5f8ff}
+.imp-hint{margin:10px 0 0;padding:8px 12px;background:#fff8e6;border-radius:8px;font-size:13px}
+.imp-srctabs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.imp-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+.imp-row input[type=url],.imp-row input[type=text]{flex:1;min-width:240px}
+.imp-tabs{margin-top:8px;padding:10px 12px;border:1px dashed #cfd6e2;border-radius:8px}
+.imp-tab{display:block;padding:3px 0}
+.imp-tab.lookup{color:#9a6700}
+.imp-scroll{max-height:440px;overflow:auto}
+.imp-map select{min-width:200px;max-width:100%}
+.imp-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:8px 0 12px}
+.imp-card{border:1px solid #e3e7ee;border-radius:10px;padding:8px 12px;background:#fff}
+.imp-card span{display:block;font-size:12px;color:#6b7280}.imp-card b{font-size:20px}
+.imp-card.ok b{color:#1a7f37}.imp-card.warn b{color:#9a6700}.imp-card.bad b{color:#c62828}
+.imp-sum h3{font-size:14px;margin:12px 0 6px}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;background:#eef1f6;white-space:nowrap}
+.chip.warn{background:#fff3cd;color:#7a5200}
+.chip.st-new{background:#e6f4ea;color:#1a7f37}.chip.st-same{background:#eef1f6;color:#555}
+.chip.st-conflict{background:#fff3cd;color:#7a5200}.chip.st-error{background:#fdecea;color:#c62828}
+.imp-prev td{vertical-align:top}
+.imp-apply{margin-top:14px;padding-top:12px;border-top:1px solid #e3e7ee}
+.small{font-size:12px}
