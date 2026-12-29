@@ -33,31 +33,32 @@
     clients: { label: '영업처', sub: '명단 총괄(직원별 영업처 명단)', preview: ['staff', 'company', 'branch', 'contact', 'phone', 'terms', 'visitDate'],
       hint: '직원별로 탭이 나뉘어 있으면 탭을 여러 개 고르고, 「영업담당자」를 「(탭 이름)」으로 맞추세요. 같은 업체는 지우지 않고 「중복 후보」로 표시해요.',
       fields: [
-        ['staff', '영업담당자(직원)', ['영업담당자', '담당직원', '담당노무사', '직원', '영업자'], { name: 1 }], ['staffCode', '영업담당자 직원 고유번호', ['직원고유번호', '직원코드']],
-        ['company', '업체명', ['업체명', '업체', '회사명', '상호', '거래처', '영업처'], { req: 1 }], ['branch', '지점명', ['지점명', '지점']], ['region', '지역', ['지역']],
-        ['ctype', '업체유형', ['업체유형', '유형', '업종']], ['address', '주소', ['주소']], ['contact', '업체 담당자', ['담당자', '업체담당자', '담당자명']],
+        ['staff', '영업담당자(직원)', ['영업담당자', '담당직원', '담당노무사', '직원', '영업자'], { name: 1, meta: 1 }], ['staffCode', '영업담당자 직원 고유번호', ['직원고유번호', '직원코드'], { meta: 1 }],
+        ['company', '업체명', ['업체명', '업체이름', '업체', '회사명', '상호', '거래처', '영업처'], { req: 1 }], ['branch', '지점명', ['지점명', '지점']], ['region', '지역', ['지역']],
+        ['ctype', '업체유형', ['업체유형', '유형', '업종']], ['address', '주소', ['주소']], ['contact', '업체 담당자', ['담당자', '업체담당자', '담당자명', '이름']],
         ['contactTitle', '담당자 직위', ['직위', '담당자직위', '직책']], ['phone', '전화번호', ['전화번호', '연락처', '전화', '휴대폰']], ['terms', '약정조건', ['약정조건', '약정']],
-        ['coop', '협력상태', ['협력상태', '진행상태', '상태']], ['visitDate', '방문일', ['방문일', '방문일자', '방문']], ['lastContact', '최근(기존) 연락일', ['기존연락일', '최근연락일', '연락일', '최종연락일']],
-        ['contactLog', '연락 기록', ['연락기록', '연락내용', '연락이력']], ['referrals', '소개 횟수', ['소개횟수', '소개건수', '소개']], ['note', '비고', ['비고', '메모']]
+        ['coop', '협력상태', ['협력상태', '진행상태', '상태']], ['visitDate', '방문일', ['방문일', '방문일자', '방문']], ['lastContact', '최근(기존) 연락일', ['기존연락일', '최근연락일', '최종연락일']],
+        ['contact1', '1차 연락일', ['1st연락일', '1차연락일']], ['contact2', '2차 연락일', ['2nd연락일', '2차연락일']], ['contact3', '3차 연락일', ['3rd연락일', '3차연락일']],
+        ['contactLog', '연락 기록', ['연락기록', '연락내용', '연락이력']], ['referrals', '소개 횟수', ['소개횟수', '소개여부', '소개건수', '소개']], ['note', '비고', ['비고', '메모']]
       ] },
     acts: { label: '영업활동', sub: '영업 보고(날짜별 활동)', preview: ['date', 'staff', 'team', 'type', 'company', 'content'],
-      hint: '월별 탭이 여러 개면 함께 고르고, 보고월이 칸에 없으면 「(탭·파일 이름에서 월 찾기)」를 고르세요.',
+      hint: '영업 보고처럼 날짜가 가로(칸)로 놓인 표는 「가로형」으로 읽어요: 한 칸 = 활동 1건, 칸 색 = 활동 유형(맨 위 범례: 미보고·재택·미팅or방문·동행).',
       fields: [
-        ['date', '활동일자', ['활동일자', '일자', '날짜', '보고일']], ['month', '보고월', ['보고월', '월'], { month: 1 }], ['staff', '직원', ['직원', '성명', '이름', '보고자', '담당자'], { name: 1 }],
-        ['staffCode', '직원 고유번호', ['직원고유번호', '직원코드']], ['team', '소속팀', ['소속팀', '팀', '소속']], ['type', '활동 유형', ['활동유형', '유형', '구분']],
+        ['date', '활동일자', ['활동일자', '일자', '날짜', '보고일']], ['month', '보고월', ['보고월', '월'], { month: 1, meta: 1 }], ['staff', '직원', ['직원', '성명', '이름', '보고자', '담당자'], { name: 1, meta: 1 }],
+        ['staffCode', '직원 고유번호', ['직원고유번호', '직원코드'], { meta: 1 }], ['team', '소속팀', ['소속팀', '팀', '소속'], { meta: 1 }], ['type', '활동 유형', ['활동유형', '유형', '구분']],
         ['company', '방문 업체', ['방문업체', '업체명', '업체', '방문처']], ['content', '활동 내용', ['활동내용', '내용', '보고내용']], ['companion', '동행자', ['동행자', '동행']],
         ['result', '결과', ['결과', '성과']], ['plan', '향후 계획', ['향후계획', '계획']], ['note', '비고', ['비고', '메모']]
       ] },
     mvp: { label: '영업 MVP', sub: '영업 보고 › MVP 기록', preview: ['month', 'team', 'staff', 'title', 'content'],
       hint: '', fields: [
-        ['month', '월', ['월', '보고월', '기간'], { month: 1 }], ['team', '팀', ['팀', '소속팀']], ['staff', '직원', ['직원', '성명', '이름', 'mvp'], { name: 1 }],
-        ['staffCode', '직원 고유번호', ['직원고유번호']], ['title', '구분', ['구분', '부문', '항목']], ['content', '내용', ['내용', '사유', '실적']], ['note', '비고', ['비고']]
+        ['month', '월', ['월', '보고월', '기간'], { month: 1, meta: 1 }], ['team', '팀', ['팀', '소속팀', '소속'], { meta: 1 }], ['staff', '직원', ['직원', '성명', '이름'], { name: 1, meta: 1 }],
+        ['staffCode', '직원 고유번호', ['직원고유번호'], { meta: 1 }], ['title', '구분', ['구분', '부문', '항목']], ['content', 'MVP 내용', ['mvp', '내용', '사유', '실적']], ['note', '비고', ['비고']]
       ] },
     expenses: { label: '지출결의서', sub: '드라이브 지출결의서(2026년 11·12월)', preview: ['staff', 'month', 'date', 'account', 'detail', 'method', 'amount'],
       hint: '드라이브 폴더를 열어 결의서 파일(엑셀·구글 시트)과 영수증(사진·PDF)을 고르세요. 파일·탭 하나가 결의서 1장이 돼요. 원본에 결재 상태가 없으면 「결재확인필요」로 들어가요(승인으로 처리하지 않음).',
       fields: [
-        ['staff', '작성자(직원)', ['작성자', '성명', '이름', '사용자', '신청자'], { name: 1 }], ['staffCode', '작성자 직원 고유번호', ['직원고유번호']],
-        ['month', '월', ['월', '귀속월', '사용월'], { month: 1 }], ['team', '소속', ['소속', '팀', '부서']], ['position', '직급', ['직급', '직위']],
+        ['staff', '작성자(직원)', ['작성자', '성명', '이름', '사용자', '신청자'], { name: 1, meta: 1 }], ['staffCode', '작성자 직원 고유번호', ['직원고유번호'], { meta: 1 }],
+        ['month', '월', ['월', '귀속월', '사용월'], { month: 1, meta: 1 }], ['team', '소속', ['소속', '팀', '부서'], { meta: 1 }], ['position', '직급', ['직급', '직위'], { meta: 1 }],
         ['date', '사용일자', ['사용일자', '사용일', '일자', '날짜', '거래일']], ['account', '계정과목', ['계정과목', '계정', '과목', '항목']],
         ['detail', '상세내용', ['상세내용', '내용', '적요', '사용내역', '내역']], ['method', '결제수단', ['결제수단', '결제방법', '지불방법', '카드구분']],
         ['amount', '금액', ['금액', '사용금액', '지출금액', '합계금액'], { req: 1 }], ['note', '비고', ['비고', '메모']], ['caseNo', '사건번호', ['사건번호', '연번']],
@@ -68,7 +69,7 @@
   var ST_LABEL = { new: '새로 등록', same: '같은 자료 있음(건너뜀)', conflict: '내용 다름(검토 필요·건너뜀)', error: '오류(건너뜀)' };
 
   var S = fresh();
-  function fresh(){ return { target: 'cases', srcTab: 'gsheet', url: '', info: null, drive: null, driveUrl: '', tabs: [], mapping: {}, built: null, report: null, filter: 'problem', shown: 100, busy: '', batches: null, cmp: { url: '', info: null, result: null }, staff: [] }; }
+  function fresh(){ return { target: 'cases', srcTab: 'gsheet', url: '', info: null, drive: null, driveUrl: '', tabs: [], mapping: {}, built: null, report: null, filter: 'problem', shown: 100, busy: '', batches: null, cmp: { url: '', info: null, result: null }, perf: { url: '', info: null, tab: -1, result: null }, staff: [] }; }
   TAEUI.clearImport = function(){ S = fresh(); var r = $('impRoot'); if (r) r.innerHTML = ''; };   // 로그아웃하면 불러온 자료를 지움
 
   function norm(s){ return String(s || '').replace(/\([^)]*\)/g, '').replace(/[\s·.,:/_\-\[\]]/g, '').toLowerCase(); }
@@ -116,7 +117,7 @@
     // 5. 검사 결과
     if (S.report) h += reportHtml();
     // 기록 · 비교
-    h += batchesHtml() + compareHtml();
+    h += batchesHtml() + compareHtml() + perfHtml();
     $('impRoot').innerHTML = h;
   }
   function driveHtml(){
@@ -148,7 +149,11 @@
       if (sv && (sv.type !== 'col' || heads.indexOf(sv.header) >= 0)) { m[f[0]] = sv; if (sv.type === 'col') used[sv.header] = 1; return; }
       var hit = heads.filter(function(h){ return !used[h] && f[2].some(function(s){ return norm(h) === norm(s); }); })[0];
       if (!hit) hit = heads.filter(function(h){ return !used[h] && norm(h).length >= 2 && f[2].some(function(s){ return norm(s).length >= 3 && norm(h).indexOf(norm(s)) >= 0; }); })[0];
-      if (hit) { m[f[0]] = { type: 'col', header: hit }; used[hit] = 1; }
+      if (hit) { m[f[0]] = { type: 'col', header: hit }; used[hit] = 1; return; }
+      // 칸이 없으면 탭 이름에서: 「김상덕(TAE002)」 → 직원, 「26. 12.」 → 월
+      var names = S.tabs.map(function(x){ return [x.path, x.file, x.tab].filter(Boolean).join(' / '); });
+      if (f[3] && f[3].name && S.tabs.every(function(x){ return /^.+\(\s*[A-Za-z]{2,6}\d{2,5}\s*\)$/.test(x.tab); })) m[f[0]] = { type: 'tab' };
+      else if (f[3] && f[3].month && names.every(function(n){ return monthIn(n); })) m[f[0]] = { type: 'monthIn' };
     });
     S.mapping = m;
   }
@@ -158,6 +163,10 @@
     h += '<div class="imp-row">' + S.tabs.map(function(x, i){ return '<label class="small">' + esc(x.label) + ' 제목 줄 <input type="number" min="1" max="' + Math.max(1, x.values.length) + '" value="' + (x.header + 1) + '" data-header="' + i + '" style="width:64px"></label>'; }).join(' ') + '</div>';
     S.tabs.forEach(function(x){ if (x.lookup) h += '<p class="status bad">「' + esc(x.label) + '」은(는) 수식으로 만든 조회용 탭이에요. 같은 자료가 두 번 들어갈 수 있으니 원본 탭을 가져와 주세요.</p>'; });
     var fcol = {}; (tab0.formulaCols || []).forEach(function(c){ fcol[c.col] = c; });
+    var wideable = S.target === 'acts' && dateCols(tab0).length >= 5, wide = wideable && S.wide !== false;
+    if (wideable) h += '<p class="imp-hint"><label><input type="checkbox" data-act="wide"' + (wide ? ' checked' : '') + '> 가로형으로 읽기 — 날짜 칸 ' + dateCols(tab0).length + '개(' + esc(dateCols(tab0)[0].date) + ' ~ ' + esc(dateCols(tab0).slice(-1)[0].date) + '), 한 칸 = 활동 1건, 칸 색 = 활동 유형' +
+      (tab0.colors ? ' (범례: ' + esc(Object.keys(legendOf(tab0)).map(function(k){ return legendOf(tab0)[k]; }).join('·') || '못 찾음') + ')' : ' (엑셀·CSV는 칸 색을 읽지 못해 유형이 비어요)') + '</label></p>';
+    var shownFields = wide ? t.fields.filter(function(f){ return ['staff', 'staffCode', 'team'].indexOf(f[0]) >= 0; }) : t.fields;
     var opts = function(k, cur){
       var f = fieldOf(k), o = '<option value="">(가져오지 않음)</option>';
       o += heads.map(function(hd){ return '<option value="col:' + esc(hd) + '"' + (cur && cur.type === 'col' && cur.header === hd ? ' selected' : '') + '>' + esc(hd) + '</option>'; }).join('');
@@ -166,7 +175,7 @@
       o += '<option value="fixed"' + (cur && cur.type === 'fixed' ? ' selected' : '') + '>(모든 줄에 같은 값 직접 입력)</option>';
       return o;
     };
-    h += '<div class="table-wrap"><table class="imp-map"><thead><tr><th>시스템 항목</th><th>원본 칸</th><th>원본 예시(앞 3줄)</th></tr></thead><tbody>' + t.fields.map(function(f){
+    h += '<div class="table-wrap"><table class="imp-map"><thead><tr><th>시스템 항목</th><th>원본 칸</th><th>원본 예시(앞 3줄)</th></tr></thead><tbody>' + shownFields.map(function(f){
       var cur = S.mapping[f[0]], ex = '', warn = '';
       if (cur && cur.type === 'col') {
         var ci = heads.indexOf(cur.header);
@@ -176,7 +185,7 @@
       else if (cur && cur.type === 'tab') ex = esc(S.tabs.map(function(x){ return x.tab; }).slice(0, 3).join(' · '));
       return '<tr><td>' + esc(f[1]) + (f[3] && f[3].req ? ' <em>*</em>' : '') + '</td><td><select data-map="' + f[0] + '">' + opts(f[0], cur) + '</select>' + warn + '</td><td class="muted small">' + ex + '</td></tr>';
     }).join('') + '</tbody></table></div>';
-    var missing = t.fields.filter(function(f){ return f[3] && f[3].req && !S.mapping[f[0]]; }).map(function(f){ return f[1]; });
+    var missing = wide ? [] : t.fields.filter(function(f){ return f[3] && f[3].req && !S.mapping[f[0]]; }).map(function(f){ return f[1]; });
     h += '<div class="imp-row">' + (missing.length ? '<span class="status bad">꼭 맞춰야 하는 항목: ' + esc(missing.join(', ')) + '</span>' : '') +
       '<button class="btn" type="button" data-act="check"' + (missing.length || S.busy ? ' disabled' : '') + '>' + (S.busy === 'check' ? '검사 중…' : '5. 검사하기(아직 등록 안 함)') + '</button></div>';
     h += '<div id="impMapMsg" class="status bad" hidden></div></section>';
@@ -186,15 +195,19 @@
   // ===== 원본 → 가져올 줄 =====
   var SUMMARY_ROW = /^(합\s*계|소\s*계|총\s*계|누\s*계|계)$/;
   function build(){
-    var t = T(), out = [], skipped = { empty: 0, summary: 0 };
+    var t = T(), out = [], skipped = { empty: 0, summary: 0, header: 0 };
+    var content = t.fields.filter(function(f){ return !(f[3] && f[3].meta) && S.mapping[f[0]] && S.mapping[f[0]].type === 'col'; });
     S.tabs.forEach(function(tab){
-      var heads = headersOf(tab), idx = {};
+      var heads = headersOf(tab), idx = {}, hnorm = (tab.values[tab.header] || []).map(norm);
       heads.forEach(function(hd, i){ if (idx[hd] === undefined) idx[hd] = i; });
       var where = [tab.path, tab.file, tab.tab].filter(Boolean).join(' / ');
+      var wide = isWide(tab), dcols = wide ? dateCols(tab) : [], legend = wide ? legendOf(tab) : {};
       for (var r = tab.header + 1; r < tab.values.length; r++) {
         var line = tab.values[r];
         if (!line.some(function(c){ return String(c || '').trim(); })) { skipped.empty++; continue; }
         if (line.slice(0, 4).some(function(c){ return SUMMARY_ROW.test(String(c || '').trim()); })) { skipped.summary++; continue; }
+        if (line.filter(function(c, i){ return String(c || '').trim() && norm(c) === hnorm[i]; }).length >= 3) { skipped.header++; continue; }   // 중간에 다시 나온 제목 줄
+        if (!wide && content.length && content.every(function(f){ var i = idx[S.mapping[f[0]].header]; return i === undefined || !String(line[i] || '').trim(); })) { skipped.empty++; continue; }
         var o = { _src: tab.label + ' ' + (r + 1) + '행' };
         t.fields.forEach(function(f){
           var m = S.mapping[f[0]]; if (!m) return;
@@ -205,10 +218,38 @@
           else if (m.type === 'monthIn') o[f[0]] = monthIn(where);
         });
         if (S.target === 'expenses') { o.srcKey = (tab.fileId || tab.file || 'upload') + '|' + tab.tab; o.srcName = tab.file ? tab.file + (tab.multi ? ' › ' + tab.tab : '') : tab.tab; o.srcFileId = tab.fileId || ''; }
+        if (wide) {   // 가로형: 날짜 칸 하나 = 활동 1건
+          var any = false;
+          dcols.forEach(function(dc){
+            var text = String(line[dc.i] || '').trim(); if (!text) return;
+            var bg = tab.colors && tab.colors[r] ? String(tab.colors[r][dc.i] || '').toLowerCase() : '';
+            out.push(Object.assign({}, o, { _src: tab.label + ' ' + (r + 1) + '행 ' + colName(dc.i) + '열', date: dc.date, content: text, type: legend[bg] || '' }));
+            any = true;
+          });
+          if (!any) skipped.empty++;
+          continue;
+        }
         out.push(o);
       }
     });
     return { rows: out, skipped: skipped };
+  }
+  // ----- 가로형(날짜가 칸) -----
+  function ymd(v){
+    var m = String(v || '').trim().match(/^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*[.일]?$/);
+    return m ? m[1] + '-' + ('0' + Number(m[2])).slice(-2) + '-' + ('0' + Number(m[3])).slice(-2) : '';
+  }
+  function dateCols(tab){ return (tab.values[tab.header] || []).map(function(h, i){ return { i: i, date: ymd(h) }; }).filter(function(x){ return x.date; }); }
+  function isWide(tab){ return S.target === 'acts' && S.wide !== false && dateCols(tab).length >= 5; }
+  /** 제목 줄 위의 범례(미보고·재택·미팅or방문·동행)의 칸 색 → 활동 유형 */
+  function legendOf(tab){
+    var map = {};
+    if (!tab.colors) return map;
+    for (var r = 0; r < tab.header; r++) (tab.values[r] || []).forEach(function(c, i){
+      var t = String(c || '').trim(), bg = String((tab.colors[r] || [])[i] || '').toLowerCase();
+      if (t && t.length <= 12 && bg && bg !== '#ffffff') map[bg] = t;
+    });
+    return map;
   }
   function staffIn(s){
     var hit = S.staff.filter(function(x){ return x.name && s.indexOf(x.name) >= 0; }).sort(function(a, b){ return b.name.length - a.name.length; });
@@ -216,7 +257,9 @@
   }
   function monthIn(s){
     var m = String(s).match(/(20\d{2})\s*[년.\-_ ]?\s*(\d{1,2})\s*월/) || String(s).match(/(20\d{2})[.\-_](\d{1,2})(?!\d)/);
-    return m ? m[1] + '-' + ('0' + Number(m[2])).slice(-2) : '';
+    if (m) return m[1] + '-' + ('0' + Number(m[2])).slice(-2);
+    m = String(s).match(/(?:^|[^\d])(\d{2})\.\s*(\d{1,2})\.?(?!\d)/);   // 「26. 12.」 탭
+    return m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? '20' + m[1] + '-' + ('0' + Number(m[2])).slice(-2) : '';
   }
   /** 영수증 → 같은 폴더의 결의서(원본키)에 연결. 한 폴더에 결의서가 여러 개면 파일 이름의 직원 이름으로 고름 */
   function linkEvidence(){
@@ -266,10 +309,11 @@
     var h = '<section class="panel" id="impReport"><div class="panel-head"><div><h2>5. 검사 결과 · 검증 보고서</h2><p>아직 아무것도 등록하지 않았어요. 아래 내용을 확인한 뒤 실행해 주세요.</p></div>' +
       '<button class="ghost" type="button" data-act="report-xlsx">보고서 엑셀 내려받기</button></div>';
     h += '<div class="imp-cards">' + [
-      ['원본 줄', b.rows.length + b.skipped.empty + b.skipped.summary], ['빈 줄·합계 줄 제외', b.skipped.empty + b.skipped.summary], ['검사한 줄', c.total],
+      [S.wide !== false && S.tabs.some(isWide) ? '활동 칸(건)' : '원본 줄', b.rows.length + b.skipped.empty + b.skipped.summary + b.skipped.header], ['빈 줄·합계·제목 반복 제외', b.skipped.empty + b.skipped.summary + b.skipped.header], ['검사한 줄', c.total],
       ['새로 등록', c.new, 'ok'], ['같은 자료(건너뜀)', c.same], ['내용 다름(검토)', c.conflict, c.conflict ? 'warn' : ''], ['오류', c.error, c.error ? 'bad' : ''], ['경고 있는 줄', c.warn, c.warn ? 'warn' : '']
     ].map(function(x){ return '<div class="imp-card ' + (x[2] || '') + '"><span>' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div>';
     if (c.total !== b.rows.length) h += '<p class="status bad">원본 건수와 검사 건수가 달라요(' + b.rows.length + ' / ' + c.total + ').</p>';
+    else h += '<p class="status ok">원본에서 읽은 ' + b.rows.length + '건을 모두 검사했어요(빈 줄 ' + b.skipped.empty + ' · 합계 줄 ' + b.skipped.summary + ' · 중간 제목 줄 ' + b.skipped.header + ' 제외).</p>';
     h += summaryHtml(sm);
     // 미리보기
     var list = rep.rows.map(function(r, i){ return { r: r, i: i }; }).filter(function(x){
@@ -316,7 +360,7 @@
   function reportXlsx(){
     var rep = S.report, b = S.built, t = T(), c = rep.summary.counts, sm = rep.summary;
     var sum = [['항목', '값'], ['대상', t.label], ['원본', S.tabs.map(function(x){ return x.label; }).join(', ')], ['검사 시각', new Date().toLocaleString('ko-KR')],
-      ['원본 줄', b.rows.length + b.skipped.empty + b.skipped.summary], ['빈 줄 제외', b.skipped.empty], ['합계 줄 제외', b.skipped.summary], ['검사한 줄', c.total],
+      ['원본 줄', b.rows.length + b.skipped.empty + b.skipped.summary + b.skipped.header], ['빈 줄 제외', b.skipped.empty], ['합계 줄 제외', b.skipped.summary], ['중간 제목 줄 제외', b.skipped.header], ['검사한 줄', c.total],
       ['새로 등록', c.new], ['같은 자료(건너뜀)', c.same], ['내용 다름(검토 필요)', c.conflict], ['오류', c.error], ['경고 있는 줄', c.warn]];
     if (S.target === 'cases') sum.push(['성공보수 합계(원)', sm.feeSum], ['숫자가 아닌 성공보수', sm.feeBad]);
     var cols = t.preview;
@@ -396,8 +440,8 @@
     try {
       var out = [];
       for (var i = 0; i < picked.length; i++) {
-        var r = await api('import.source.read', { url: S.url, sheet: picked[i].name });
-        out.push({ tab: r.sheet, label: r.sheet, values: r.values, formulaCols: r.formulaCols, lookup: picked[i].lookup });
+        var r = await api('import.source.read', { url: S.url, sheet: picked[i].name, colors: true });
+        out.push({ tab: r.sheet, label: r.sheet, values: r.values, colors: r.colors || null, formulaCols: r.formulaCols, lookup: picked[i].lookup });
         if (r.truncated) alert('「' + r.sheet + '」은(는) 너무 커서 앞 20,000줄·80칸까지만 읽었어요. 나눠서 가져와 주세요.');
       }
       S.evidence = []; setTabs(out);
@@ -463,11 +507,14 @@
       if (t.dataset.fixed !== undefined) { S.mapping[t.dataset.fixed].value = t.value; S.report = null; return; }
       if (t.id === 'impFile') { if (t.files.length) readFiles(Array.prototype.slice.call(t.files)); return; }
       if (t.dataset.act === 'filter') { S.filter = t.value; S.shown = 100; render(); return; }
+      if (t.dataset.act === 'wide') { S.wide = t.checked; S.report = null; render(); return; }
+      if (t.dataset.perftab !== undefined) { S.perf.tab = Number(t.dataset.perftab); return; }
     });
     root.addEventListener('input', function(e){
       if (e.target.id === 'impUrl') S.url = e.target.value.trim();
       if (e.target.id === 'impDrive') S.driveUrl = e.target.value.trim();
       if (e.target.id === 'impCmpUrl') S.cmp.url = e.target.value.trim();
+      if (e.target.id === 'impPerfUrl') S.perf.url = e.target.value.trim();
       if (e.target.id === 'impDriveQ') S.driveQ = e.target.value;
     });
     root.addEventListener('click', async function(e){
@@ -508,7 +555,75 @@
       if (act === 'more') { S.shown += 200; render(); return; }
       if (act === 'report-xlsx') return reportXlsx();
       if (act === 'cmp-run') return runCompare();
+      if (act === 'perf-open') {
+        if (!S.perf.url) return; b.disabled = true;
+        try { S.perf.info = await api('import.source.sheets', { url: S.perf.url }); S.perf.result = null; S.perf.tab = S.perf.info.sheets.findIndex(function(sh){ return /성과/.test(sh.name); }); render(); }
+        catch (err) { b.disabled = false; showMsg('impPerfMsg', err.message); }
+        return;
+      }
+      if (act === 'perf-run') return runPerf();
     });
+  }
+
+  // ===== 월별 성과 총계 비교 =====
+  function perfHtml(){
+    var c = S.perf, h = '<section class="panel"><div class="panel-head"><div><h2>월별 성과 총계와 비교</h2><p>원본 「월별 성과 총계」(성공보수·수임·수행 표)의 숫자를 시스템 사건 자료로 다시 계산한 값과 비교해요. 사건을 가져온 뒤에 확인하세요.</p></div></div>';
+    h += '<div class="imp-row"><input id="impPerfUrl" type="url" placeholder="전체사건 진행현황 스프레드시트 주소" value="' + esc(c.url || S.url) + '"><button class="btn sm" type="button" data-act="perf-open">탭 목록 보기</button></div>';
+    if (c.info) h += '<div class="imp-tabs">' + c.info.sheets.map(function(sh, i){ return '<label class="imp-tab"><input type="radio" name="impPerfTab" data-perftab="' + i + '"' + (i === c.tab ? ' checked' : '') + '> ' + esc(sh.name) + '</label>'; }).join('') +
+      '<div class="imp-row"><button class="btn sm" type="button" data-act="perf-run"' + (S.busy === 'perf' ? ' disabled' : '') + '>' + (S.busy === 'perf' ? '비교 중…' : '비교하기') + '</button></div></div>';
+    if (c.result) {
+      var bad = c.result.filter(function(r){ return !r.ok; }).length;
+      h += '<p class="status ' + (bad ? 'bad' : 'ok') + '">' + c.result.length + '칸 비교 · 일치 ' + (c.result.length - bad) + ' · 다름 ' + bad + '</p>';
+      h += tbl(['표', '직원', '기간', '원본', '시스템', '결과'], c.result.map(function(r){ return [r.section, r.name, r.label, r.sheet, r.system, r.ok ? '일치' + (r.basis ? ' (' + r.basis + ')' : '') : '다름']; }));
+      h += '<p class="muted small">성공보수는 수임일자·접수일자·종결일자 중 어느 날짜 기준이든 같으면 일치로 봐요. 수임 건수는 수임일자, 수행 건수는 배정일자 기준이에요.</p>';
+    }
+    return h + '<div id="impPerfMsg" class="status bad" hidden></div></section>';
+  }
+  function labelMonth(l, year){
+    var s = String(l || '').trim(); if (!s) return '';
+    var m = s.match(/(20\d{2})\D{1,3}(\d{1,2})/); if (m) return m[1] + '-' + ('0' + Number(m[2])).slice(-2);
+    m = s.match(/^(\d{1,2})\s*월$/); if (m && year) return year + '-' + ('0' + Number(m[1])).slice(-2);
+    return monthIn(s);
+  }
+  function money(v){ var d = String(v || '').replace(/[₩,\s원]/g, ''); return /^-?\d+(\.\d+)?$/.test(d) ? Number(d) : null; }
+  async function runPerf(){
+    var c = S.perf; if (c.tab < 0) { showMsg('impPerfMsg', '비교할 탭을 골라 주세요.'); return; }
+    S.busy = 'perf'; render();
+    try {
+      var url = c.url || S.url, src = await api('import.source.read', { url: url, sheet: c.info.sheets[c.tab].name }), sys = (await api('import.perf')).staff;
+      var v = src.values, out = [], sections = [], ownSeen = 0, year = '';
+      v.forEach(function(row){ row.forEach(function(x){ var m = String(x).match(/(20\d{2})/); if (m && !year) year = m[1]; }); });
+      if (!year) year = String(new Date().getFullYear());
+      v.forEach(function(row, r){ var k = row.slice(0, 3).map(function(x){ return String(x).trim(); }).indexOf('수임자') >= 0 ? '수임자' : row.slice(0, 3).map(function(x){ return String(x).trim(); }).indexOf('수행자') >= 0 ? '수행자' : ''; if (k) sections.push({ r: r, who: k, col: row.findIndex(function(x){ return String(x).trim() === k; }) }); });
+      sections.forEach(function(sec, si){
+        var end = si + 1 < sections.length ? sections[si + 1].r : v.length, rows = v.slice(sec.r + 1, end).filter(function(row){ return String(row[sec.col] || '').trim(); });
+        var isFee = rows.some(function(row){ return row.some(function(x){ return /₩|원$/.test(String(x)); }); });
+        var kind = isFee ? 'fee' : sec.who === '수행자' ? 'perf' : 'own';
+        if (kind === 'own') ownSeen++;
+        var labels = v[sec.r].map(function(x, i){ return String(x || '').trim() || String((v[0] || [])[i] || '').trim(); });
+        var cols = []; for (var i = sec.col + 1; i < labels.length; i++) if (rows.some(function(row){ return String(row[i] || '').trim(); })) cols.push(i);
+        var months = cols.map(function(i){ return labelMonth(labels[i], year); });
+        rows.forEach(function(row){
+          var name = String(row[sec.col]).replace(/\s+/g, ''), st = sys[name] || {};
+          var val = function(k, mon){ return st[k + '|' + mon] || 0; };
+          cols.forEach(function(ci, j){
+            var sheet = money(row[ci]); if (sheet === null) return;
+            var mon = months[j], label = labels[ci] || colName(ci) + '열', sysv, basis = '';
+            var monthsKnown = months.filter(Boolean);
+            var sum = function(k){ return monthsKnown.reduce(function(a, m){ return a + val(k, m); }, 0); };
+            if (kind === 'fee') {
+              var cand = mon ? [['수임일자', val('feeC', mon)], ['접수일자', val('feeR', mon)], ['종결일자', val('feeE', mon)]] : [['수임일자', sum('feeC')], ['접수일자', sum('feeR')], ['종결일자', sum('feeE')]];
+              var hit = cand.filter(function(x){ return Math.abs(x[1] - sheet) < 1; })[0];
+              sysv = hit ? hit[1] : cand[0][1]; basis = hit ? hit[0] + ' 기준' : '';
+            } else sysv = mon ? val(kind, mon) : sum(kind);
+            out.push({ section: kind === 'fee' ? '성공보수' : kind === 'own' ? '수임 건수' : '수행 건수', name: name, label: mon ? mon : label + '(합계로 봄)', sheet: sheet, system: sysv, ok: Math.abs(sysv - sheet) < 1, basis: basis });
+          });
+        });
+      });
+      c.result = out;
+      if (!out.length) { S.busy = ''; render(); showMsg('impPerfMsg', '표에서 「수임자」·「수행자」 제목을 찾지 못했어요. 월별 성과 총계 탭을 골랐는지 확인해 주세요.'); return; }
+    } catch (err) { S.busy = ''; render(); showMsg('impPerfMsg', err.message); return; }
+    S.busy = ''; render();
   }
 
   window.TaeImport = { open: open, _state: function(){ return S; }, _nosOf: nosOf, _monthIn: monthIn };

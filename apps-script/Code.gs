@@ -17,7 +17,7 @@
  */
 
 // 서버 코드 버전 — 화면이 이 값을 보고 '예전 서버' 안내를 띄움. Code.gs 를 바꿀 때마다 올림
-var SERVER_VERSION = '20261231';
+var SERVER_VERSION = '20261231b';
 var SHEET_USERS = '계정';
 var SHEET_LOG = '발급기록';
 var USER_HEADERS = ['아이디', '이름', '역할', '상태', '솔트', '비밀번호해시', '비밀번호변경필요', '생성일', '마지막로그인'];
@@ -1776,6 +1776,7 @@ ROUTES['import.apply'] = imApply_;
 ROUTES['import.batches'] = imBatches_;
 ROUTES['import.rollback'] = imRollback_;
 ROUTES['import.compare'] = imCompare_;
+ROUTES['import.perf'] = imPerf_;
 
 /** 편집기에서 한 번 실행: 다른 스프레드시트·드라이브 폴더를 읽는 권한을 승인(데이터 가져오기 전에 필요) */
 function authorizeImport() {
@@ -1841,9 +1842,9 @@ function imSourceRead_(req) {
   auth_(req, { admin: true });
   var ss = imOpen_(req.url), sh = ss.getSheetByName(String(req.sheet || ''));
   if (!sh) throw appError_('그 이름의 시트(탭)가 없어요.');
-  return imReadSheet_(sh, ss);
+  return imReadSheet_(sh, ss, req.colors === true);
 }
-function imReadSheet_(sh, ss) {
+function imReadSheet_(sh, ss, colors) {
   var rows = Math.min(sh.getLastRow(), IM_MAX_ROWS + 30), cols = Math.min(sh.getLastColumn(), 80);
   if (!rows || !cols) return { title: ss.getName(), sheet: sh.getName(), values: [], formulaCols: [] };
   var range = sh.getRange(1, 1, rows, cols), values = range.getDisplayValues(), formulas = range.getFormulas();
@@ -1853,7 +1854,9 @@ function imReadSheet_(sh, ss) {
     for (var r = 0; r < rows; r++) if (formulas[r][c]) { n++; var m; IM_LOOKUP_FN.lastIndex = 0; while ((m = IM_LOOKUP_FN.exec(formulas[r][c]))) fns[m[1].toUpperCase()] = 1; }
     if (n) fcols.push({ col: c, count: n, fns: Object.keys(fns) });
   }
-  return { id: ss.getId(), title: ss.getName(), sheet: sh.getName(), values: values, formulaCols: fcols, truncated: sh.getLastRow() > rows || sh.getLastColumn() > cols };
+  var out = { id: ss.getId(), title: ss.getName(), sheet: sh.getName(), values: values, formulaCols: fcols, truncated: sh.getLastRow() > rows || sh.getLastColumn() > cols };
+  if (colors && rows * cols <= 60000) out.colors = range.getBackgrounds();   // 칸 색(영업 보고의 활동 유형 = 색)
+  return out;
 }
 function imFolderId_(v) {
   v = String(v || '').trim();
@@ -1932,7 +1935,10 @@ function imStaffMap_() {
 }
 /** 이름·코드 → 직원. 못 찾으면 이름만 남기고 경고 */
 function imStaff_(sm, name, code, warn, label) {
-  name = imText_(name, 30); code = imText_(code, 12).toUpperCase();
+  name = imText_(name, 40); code = imText_(code, 12).toUpperCase();
+  var nc = name.match(/^(.+?)\s*\(\s*([A-Za-z]{2,6}\d{2,5})\s*\)$/);   // 탭 이름 「김상덕(TAE002)」
+  if (nc) { name = nc[1].trim(); if (!code) code = nc[2].toUpperCase(); }
+  name = name.slice(0, 30);
   if (code) {
     if (sm.byCode[code]) return { name: name || sm.byCode[code].name, code: code };
     warn.push(label + ' 직원 고유번호(' + code + ')가 직원 목록에 없음');
@@ -2023,6 +2029,7 @@ function imEvalStaff_(rows, sm) {
     if (seen[code] !== undefined) { res.st = 'error'; res.errs.push('원본 안에서 직원 고유번호가 중복'); results.push(res); return; }
     seen[code] = i;
     var position = imText_(src.position, 10); if (position && STAFF_POSITIONS.indexOf(position) < 0) { res.warns.push('직급(' + position + ')이 목록에 없어 「직원」으로 저장'); position = '직원'; }
+    if (!position) res.warns.push('직급이 없어 「직원」으로 저장 — 업무 설정에서 직급(권한 기준)을 지정해 주세요');
     var o = { code: code, name: name, position: position || '직원', team: imText_(src.team, 30), active: /퇴사/.test(src.active || '') ? '퇴사' : '재직' };
     var ex = sm.byCode[code];
     if (ex) { res.diff = [['name', '성명'], ['position', '직급'], ['team', '팀']].filter(function (f) { return String(ex[f[0]] || '') !== String(o[f[0]] || ''); }).map(function (f) { return f[1]; }); res.st = res.diff.length ? 'conflict' : 'same'; }
@@ -2033,7 +2040,7 @@ function imEvalStaff_(rows, sm) {
 }
 /** 영업처: 다시 가져와도 중복 안 됨(원본 지문) + 다른 직원 명단과 겹치는 업체는 지우지 않고 '중복후보'로 표시 */
 function imEvalClients_(rows, sm) {
-  var keys = ['staff', 'staffCode', 'company', 'branch', 'region', 'ctype', 'address', 'contact', 'contactTitle', 'phone', 'terms', 'coop', 'visitDate', 'lastContact', 'contactLog', 'referrals', 'note'];
+  var keys = ['staff', 'staffCode', 'company', 'branch', 'region', 'ctype', 'address', 'contact', 'contactTitle', 'phone', 'terms', 'coop', 'visitDate', 'lastContact', 'contactLog', 'referrals', 'note', 'contact1', 'contact2', 'contact3'];
   var old = imRows_('clients').filter(function (c) { return c.deleted !== 'Y'; }), fps = {}, byName = {}, byPhone = {};
   old.forEach(function (c) { if (c.fp) fps[c.fp] = c; imIndexClient_(byName, byPhone, c, c.id); });
   var results = [], plan = [], seenFp = {}, perStaff = {}, dupCount = 0;
@@ -2044,6 +2051,14 @@ function imEvalClients_(rows, sm) {
     if (!o.company) { res.st = 'error'; res.errs.push('업체명이 비어 있음'); results.push(res); return; }
     o.visitDate = imFix_(res, '방문일', src.visitDate, imDate_(src.visitDate), 'visitDate');
     o.lastContact = imFix_(res, '최근연락일', src.lastContact, imDate_(src.lastContact), 'lastContact');
+    // 1st·2nd·3rd 연락일 → 연락기록(원본 글 그대로) + 최근연락일(가장 늦은 날짜)
+    var log = [], late = o.lastContact;
+    ['contact1', 'contact2', 'contact3'].forEach(function (k, n) {
+      if (!o[k]) return; log.push((n + 1) + '차 ' + o[k]);
+      var d = imDate_(o[k]); if (!d.bad && d.v && (!/^\d{4}-/.test(late) || d.v > late)) late = d.v;
+    });
+    if (log.length) { o.contactLog = log.join(' / ') + (o.contactLog ? ' / ' + o.contactLog : ''); o.lastContact = late; }
+    delete o.contact1; delete o.contact2; delete o.contact3;
     if (o.referrals) { var n = imAmount_(o.referrals); o.referrals = imFix_(res, '소개횟수', src.referrals, n, 'referrals'); }
     var st = imStaff_(sm, src.staff, src.staffCode, res.warns, '영업담당자'); o.staff = st.name; o.staffCode = st.code;
     if (!o.staff) res.warns.push('영업담당자가 비어 있음');
@@ -2101,7 +2116,7 @@ function imEvalMvp_(rows, sm) {
     keys.forEach(function (k) { o[k] = imText_(src[k], 2000); });
     o.fp = imFp_(o, keys);
     o.month = imFix_(res, '월', src.month, imMonth_(src.month), 'month');
-    if (!o.staff && !o.content) { res.st = 'error'; res.errs.push('직원·내용이 모두 비어 있음'); results.push(res); return; }
+    if (!o.content && !o.title) { res.st = 'error'; res.errs.push('MVP 내용이 비어 있음'); results.push(res); return; }
     var st = imStaff_(sm, src.staff, src.staffCode, res.warns, '직원'); o.staff = st.name; o.staffCode = st.code;
     if (fps[o.fp] || seen[o.fp] !== undefined) { res.st = 'same'; results.push(res); return; }
     seen[o.fp] = i; plan.push(o); results.push(res);
@@ -2302,4 +2317,20 @@ function imCompare_(req) {
     return { name: t.name, sheet: Object.keys(want).length, system: Object.keys(mine).length, onlySheet: onlySheet.slice(0, 200), onlySystem: onlySys.slice(0, 200),
              match: !onlySheet.length && !onlySys.length };
   }) };
+}
+
+// ----- 성과 비교: 시스템 사건으로 직원별·월별 수임·수행 건수와 성공보수를 다시 계산(원본 「월별 성과 총계」와 비교용) -----
+function imPerf_(req) {
+  auth_(req, { admin: true });
+  var out = {}, add = function (name, kind, month, v) {
+    name = String(name || '').replace(/\s+/g, ''); if (!name || !/^\d{4}-\d{2}/.test(month || '')) return;
+    var o = out[name] = out[name] || {}; var k = kind + '|' + month.slice(0, 7); o[k] = (o[k] || 0) + v;
+  };
+  readCases_().forEach(function (c) {
+    add(c.owner, 'own', c.contractDate, 1);
+    add(c.performer, 'perf', c.assignDate, 1);
+    var fee = /^-?\d+(\.\d+)?$/.test(c.fee) ? Number(c.fee) : 0;
+    if (fee) { add(c.owner, 'feeC', c.contractDate, fee); add(c.owner, 'feeE', c.closeDate, fee); add(c.owner, 'feeR', c.receiptDate, fee); }
+  });
+  return { staff: out };
 }
