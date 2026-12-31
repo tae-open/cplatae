@@ -6,7 +6,6 @@
   var $ = function(id){ return document.getElementById(id); };
   var api = TAEUI.api, esc = TAEUI.esc, CFG = window.TaeDisclosureConfig;
   var ORG = '근로복지공단';
-  var XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
   // 엑셀 칸 제목 → 항목 (띄어쓰기·괄호는 무시하고 비교)
   var COLS = [
     ['id', '수신처ID', ['수신처id', '수신처고유id', 'id']],
@@ -172,18 +171,6 @@
   });
 
   // ===== 엑셀(CSV·XLSX) 읽기·쓰기 =====
-  var xlsxLoading = null;
-  function loadXlsx(){
-    if (window.XLSX) return Promise.resolve(window.XLSX);
-    if (xlsxLoading) return xlsxLoading;
-    xlsxLoading = new Promise(function(res, rej){
-      var s = document.createElement('script'); s.src = XLSX_URL; s.async = true;
-      s.onload = function(){ window.XLSX ? res(window.XLSX) : rej(new Error('엑셀 도구를 불러오지 못했어요.')); };
-      s.onerror = function(){ xlsxLoading = null; rej(new Error('엑셀 도구를 불러오지 못했어요. 인터넷 연결을 확인하거나 CSV 파일로 올려 주세요.')); };
-      document.head.appendChild(s);
-    });
-    return xlsxLoading;
-  }
   function parseCsv(text){
     text = String(text).replace(/^﻿/, '');
     var first = text.split(/\r?\n/)[0] || '', delim = (first.match(/\t/g) || []).length > (first.match(/,/g) || []).length ? '\t' : ',';
@@ -218,28 +205,11 @@
   async function readFile(file){
     if (/\.csv$|\.txt$/i.test(file.name) || /csv|text\/plain/.test(file.type)) return rowsFromTable(parseCsv(await file.text()));
     if (!/\.xlsx?$/i.test(file.name)) throw new Error('엑셀(.xlsx) 또는 CSV 파일을 올려 주세요.');
-    var X = await loadXlsx();
-    var wb = X.read(new Uint8Array(await file.arrayBuffer()), { type: 'array', cellNF: true });   // cellNF: 칸 서식(날짜인지)도 읽음
-    var ws = wb.Sheets[wb.SheetNames[0]];
-    if (!ws || !ws['!ref']) throw new Error('엑셀 첫 번째 시트가 비어 있어요.');
-    // 칸 값을 직접 읽음: 날짜 칸 → 2026-12-13, 숫자 칸 → 숫자 그대로(팩스번호가 숫자로 바뀌어 0 이 빠졌으면 서버가 오류로 알려 줌), 나머지 → 보이는 글자
-    var rg = X.utils.decode_range(ws['!ref']), aoa = [];
-    for (var r = rg.s.r; r <= rg.e.r; r++){
-      var line = [];
-      for (var c = rg.s.c; c <= rg.e.c; c++){
-        var cell = ws[X.utils.encode_cell({ r: r, c: c })], v = '';
-        if (cell) {
-          if (cell.t === 'n' && cell.z && X.SSF.is_date(cell.z)) {
-            var dc = X.SSF.parse_date_code(cell.v);
-            v = dc ? dc.y + '-' + String(dc.m).padStart(2, '0') + '-' + String(dc.d).padStart(2, '0') : String(cell.v);
-          } else if (cell.t === 'd' && cell.v instanceof Date) v = cell.v.toISOString().slice(0, 10);
-          else if (cell.t === 'n') v = String(cell.v);
-          else v = cell.w != null ? cell.w : String(cell.v == null ? '' : cell.v);
-        }
-        line.push(v);
-      }
-      aoa.push(line);
-    }
+    // 이 사이트의 엑셀 읽기 모듈(xlsx-read.js) 사용 — 날짜 칸은 2026-12-13, 나머지는 보이는 값(팩스번호가 숫자로 바뀌어 0이 빠졌으면 서버가 오류로 알려 줌)
+    var sheets = await TaeXlsxRead.read(await file.arrayBuffer());
+    var first = sheets.filter(function(sh){ return !sh.hidden; })[0] || sheets[0];
+    if (!first || !first.values.length) throw new Error('엑셀 첫 번째 시트가 비어 있어요.');
+    var aoa = first.values.map(function(r){ return r.map(function(v){ return v == null ? '' : String(v); }); });
     return rowsFromTable(aoa);
   }
   function table(list){
@@ -253,13 +223,8 @@
   }
   async function exportTable(aoa, base){
     try {
-      var X = await loadXlsx();
-      var ws = X.utils.aoa_to_sheet(aoa);
-      Object.keys(ws).forEach(function(k){ if (k[0] !== '!') { ws[k].t = 's'; ws[k].v = String(ws[k].v); ws[k].z = '@'; } });   // 모두 글자 칸(앞자리 0 유지)
-      ws['!cols'] = [10, 14, 18, 16, 16, 15, 26, 30, 12, 9, 8].map(function(w){ return { wch: w }; });
-      var wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, '정보공개_팩스수신처');
-      var out = X.write(wb, { bookType: 'xlsx', type: 'array' });
-      saveBlob(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), base + '.xlsx');
+      // 이 사이트의 엑셀 쓰기 모듈(xlsx-lite.js) 사용 — 모든 칸을 글자로 저장(앞자리 0 유지)
+      TaeXlsx.download(base + '.xlsx', [{ name: '정보공개_팩스수신처', rows: aoa.map(function(r){ return r.map(function(v){ return v == null ? '' : String(v); }); }) }]);
       return base + '.xlsx';
     } catch(err) {   // 엑셀 도구를 못 불러오면 CSV(엑셀에서 열림)
       var csv = '﻿' + aoa.map(function(r){ return r.map(function(v){ v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\r\n');

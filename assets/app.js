@@ -179,7 +179,26 @@
 
   // ===== 계정 관리 =====
   var users = [];
+  // ===== 데이터 백업(관리자) =====
+  function drawBackup(d){
+    var el = $('backupInfo'); if (!el) return;
+    var last = d && d.last;
+    el.innerHTML = (d && d.auto ? '자동 백업 <b>켜짐</b>' : '자동 백업 <b class="bad">꺼짐</b> — Apps Script 편집기에서 <code>setupBackup</code>을 한 번 실행해 주세요') +
+      ' · 마지막 백업: ' + (last ? esc(TAEUI.fmtDateTime(last.at)) + ' (' + esc(last.why || '') + ')' : '없음') +
+      (d && d.folderUrl ? ' · <a href="' + esc(d.folderUrl) + '" target="_blank" rel="noopener">백업 폴더 열기</a>' : '');
+  }
+  async function loadBackup(){
+    try { drawBackup(await api('admin.backup.status')); }
+    catch(err) { var el = $('backupInfo'); if (el) el.textContent = /알 수 없는 요청/.test(err.message) ? '서버(Code.gs)를 새 버전으로 바꾸면 백업 상태가 보여요.' : err.message; }
+  }
+  if ($('backupRun')) $('backupRun').addEventListener('click', async function(){
+    var b = this; b.disabled = true; b.textContent = '백업 중…';
+    try { await api('admin.backup.run'); await loadBackup(); }
+    catch(err) { $('backupInfo').textContent = err.message; }
+    b.disabled = false; b.textContent = '지금 백업';
+  });
   async function loadUsers(){
+    loadBackup();
     rowMsg('usersBody', 6, '불러오는 중…');
     try { users = (await api('admin.listUsers')).users; drawUsers(); }
     catch(err) { rowMsg('usersBody', 6, err.message); }

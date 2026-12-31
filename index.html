@@ -4,16 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="app-version" content="20261231-6">
+<!-- 보안 정책: 이 사이트와 업무 서버(Apps Script) 외의 곳에서 프로그램을 불러오거나 데이터를 보내지 못하게 막음 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com data: blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="app-version" content="20261231-7">
 <title>노무법인 태(泰) 통합 업무시스템</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=20261231-6">
+<link rel="stylesheet" href="assets/style.css?v=20261231-7">
 <!-- PDF 도구(pdf.js·pdf-lib·fontkit, 약 2.6MB)는 첫 화면에서 받지 않고 PDF를 만들 때 불러옴: TAEUI.pdfLibs() (assets/common.js) -->
-<script src="config.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/common.js?v=20261231-6" charset="utf-8"></script>
+<script src="config.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/common.js?v=20261231-7" charset="utf-8"></script>
 </head>
 <body>
 
@@ -304,6 +307,11 @@
         <div class="status bad" id="usersMsg" role="alert" hidden></div>
         <div class="notice" id="tempBox" role="status" hidden></div>
       </div>
+      <div class="panel" id="backupPanel">
+        <div class="panel-head"><div><h2>데이터 백업</h2><p>운영 데이터(사건·영업·지출·계정)가 들어 있는 구글 시트를 매일 새벽 3시에 관리자 드라이브의 「공유금지」 폴더로 복사해 30일 보관해요.</p></div>
+          <button class="btn sm" type="button" id="backupRun">지금 백업</button></div>
+        <p id="backupInfo" class="muted">불러오는 중…</p>
+      </div>
     </section>
 
     <section data-view="foicon" hidden>
@@ -370,27 +378,27 @@
   </main>
 </div>
 
-<p class="app-version" id="appVersion">버전 20261231-6</p>
+<p class="app-version" id="appVersion">버전 20261231-7</p>
 
-<script src="assets/workspaces.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/forms.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/nps.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/ocr.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/issue.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/disclosure-config.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/foi-forms.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/foi-recipients.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/foi-jurisdiction.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/disclosure.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/foi-rcp-admin.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/foi-content-admin.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/factsheet-pdf.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/factsheet.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/xlsx-lite.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/work.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/xlsx-read.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/import.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/records.js?v=20261231-6" charset="utf-8"></script>
-<script src="assets/app.js?v=20261231-6" charset="utf-8"></script>
+<script src="assets/workspaces.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/forms.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/nps.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/ocr.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/issue.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/disclosure-config.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/foi-forms.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/foi-recipients.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/foi-jurisdiction.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/disclosure.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/foi-rcp-admin.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/foi-content-admin.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/factsheet-pdf.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/factsheet.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/xlsx-lite.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/work.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/xlsx-read.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/import.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/records.js?v=20261231-7" charset="utf-8"></script>
+<script src="assets/app.js?v=20261231-7" charset="utf-8"></script>
 </body>
 </html>

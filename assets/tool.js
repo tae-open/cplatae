@@ -52,7 +52,7 @@
   }
 
   // ===== 상태 =====
-  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'assets/vendor/pdf.worker.min.js';
   var pdfBytes = null, pdfDoc = null, fileName = '', storeKey = '';
   var pageNo = 1, viewport = null, pageSizes = [];
   var place = {};       // key -> {page,x,y,cover,mode,fieldName,how}

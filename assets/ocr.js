@@ -7,11 +7,13 @@
  */
 (function(){
   'use strict';
-  var LIB = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+  // 글자 인식 프로그램·한글 자료도 이 사이트 안(assets/vendor)에서 불러옴(tesseract.js 5.1.1, Apache-2.0)
+  function abs(p){ return new URL(p, document.baseURI).href; }   // 작업자(worker) 안에서도 같은 주소로 찾도록 전체 주소로
+  var LIB = 'assets/vendor/tesseract.min.js';
   var OPTS = {
-    workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
-    corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
-    langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/kor@1.0.0/4.0.0_best_int'
+    workerPath: abs('assets/vendor/tesseract-worker.min.js'),
+    corePath: abs('assets/vendor/tesseract-core/'),
+    langPath: abs('assets/vendor/tesseract-lang')
   };
   var workerPromise = null, progressFn = null;
 

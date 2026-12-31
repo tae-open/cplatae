@@ -107,7 +107,7 @@ python tools/build_nps_directory.py tools/nps_src/nps_branches_20260801.csv 새�
 ### 정보공개 청구서 PDF
 
 - **양식 4개(모든 유형 공통)**: `assets/foi/foi_fax_cover.pdf`(FAX 표지) · `foi_claim.pdf`(정보공개 청구서) · `foi_poa.pdf`(위임장) · `foi_disclosure_poa.pdf`(정보공개 위임장)
-  - 원본(김해운 건)에서 변경 대상 글자·서명·인장을 **PDF 안에서 지운** 빈 양식입니다(흰 상자로 가리지 않음). 지운 글자의 글꼴 모양·글자 대응표, 인장 이미지, 작성자 메타데이터까지 지웠습니다.
+  - 원본 사례에서 변경 대상 글자·서명·인장을 **PDF 안에서 지운** 빈 양식입니다(흰 상자로 가리지 않음). 지운 글자의 글꼴 모양·글자 대응표, 인장 이미지, 작성자 메타데이터까지 지웠습니다.
   - 칸 좌표·글자 크기·정렬은 `specs.json`. 양식 파일 지문(sha256)이 다르면 만들지 않습니다.
   - 양식을 다시 만들 때: `python tools/build_foi_templates.py <원본폴더> assets/foi` → `python tools/verify_foi_templates.py <원본폴더> assets/foi` 가 `RESULT OK` 인지 확인. **원본 PDF는 저장소에 올리지 마세요.**
 - **유형 × 수신기관 1곳 = 발송 단위 1개 = 6쪽 PDF**(FAX 표지 → 청구서 → 위임장 → 정보공개 위임장 → 위임자 신분증 → 수임자 신분증). 서류별·통합·전체 병합·일괄 다운로드. 4가지 유형을 모두 고르면 24쪽.

@@ -153,7 +153,7 @@
       var hit = heads.filter(function(h){ return !used[h] && f[2].some(function(s){ return norm(h) === norm(s); }); })[0];
       if (!hit) hit = heads.filter(function(h){ return !used[h] && norm(h).length >= 2 && f[2].some(function(s){ return norm(s).length >= 3 && norm(h).indexOf(norm(s)) >= 0; }); })[0];
       if (hit) { m[f[0]] = { type: 'col', header: hit }; used[hit] = 1; return; }
-      // 칸이 없으면 탭 이름에서: 「김상덕(TAE002)」 → 직원, 「26. 12.」 → 월
+      // 칸이 없으면 탭 이름에서: 「김예시(TAE002)」 → 직원, 「26. 12.」 → 월
       var names = S.tabs.map(function(x){ return [x.path, x.file, x.tab].filter(Boolean).join(' / '); });
       if (f[3] && f[3].name && S.tabs.every(function(x){ return /^.+\(\s*[A-Za-z]{2,6}\d{2,5}\s*\)$/.test(x.tab); })) m[f[0]] = { type: 'tab' };
       else if (f[3] && f[3].month && names.every(function(n){ return monthIn(n); })) m[f[0]] = { type: 'monthIn' };
@@ -675,7 +675,7 @@
     try { await api('import.config.save', { config: cfg }); } catch (err) { S.busy = ''; render(); showMsg('impAutoMsg', err.message); return; }
     infoCache = {};
     var steps = [], extraStaff = [], reads = [], hints = {};
-    for (var j = 0; j < AUTO_STEPS.length; j++) {   // 먼저 모두 읽기(직원 이름이 빈 경우 다른 원본의 탭 이름 「조수정(TAE007)」으로 채우기 위해)
+    for (var j = 0; j < AUTO_STEPS.length; j++) {   // 먼저 모두 읽기(직원 이름이 빈 경우 다른 원본의 탭 이름 「이예시(TAE007)」으로 채우기 위해)
       var sj = AUTO_STEPS[j], pj = $('impAutoProg'); if (pj) pj.textContent = (j + 1) + '/' + AUTO_STEPS.length + ' ' + sj.title + ' 읽는 중…';
       if (!cfg[sj.src]) { reads.push({ error: '원본 주소가 비어 있어 건너뜀' }); continue; }
       try { var g = await autoReadTabs(sj, cfg[sj.src]); reads.push({ got: g }); g.tabs.forEach(function(x){ var m = String(x.tab || '').match(/([가-힣]{2,5})\s*\(\s*([A-Za-z]{2,6}\d{2,5})\s*\)\s*$/); if (m) hints[m[2].toUpperCase()] = m[1]; }); }

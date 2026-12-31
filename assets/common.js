@@ -45,11 +45,12 @@
 
   // ===== PDF 도구 지연 불러오기 =====
   // 첫 화면을 빠르게: pdf.js·pdf-lib·fontkit 은 PDF 를 만들거나 미리 볼 때 처음 한 번만 불러옴(예전과 같은 파일·같은 순서)
+  // PDF 도구는 외부 CDN이 아니라 이 사이트 안(assets/vendor)에서 불러옴 — 외부 서버가 바뀌어도 주민번호가 보이는 화면에 다른 코드가 끼어들 수 없음
   var PDF_LIBS = [
-    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
-    'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js',
-    'https://cdn.jsdelivr.net/npm/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js'
+    'assets/vendor/pdf.min.js',          // pdf.js 3.11.174 (Apache-2.0)
+    'assets/vendor/pdf.worker.min.js',
+    'assets/vendor/pdf-lib.min.js',      // pdf-lib 1.17.1 (MIT)
+    'assets/vendor/fontkit.umd.min.js'   // @pdf-lib/fontkit 1.1.1 (MIT)
   ];
   var libsPromise = null;
   function loadScript(src){

@@ -17,7 +17,7 @@
  */
 
 // 서버 코드 버전 — 화면이 이 값을 보고 '예전 서버' 안내를 띄움. Code.gs 를 바꿀 때마다 올림
-var SERVER_VERSION = '20261231c';
+var SERVER_VERSION = '20261231d';
 var SHEET_USERS = '계정';
 var SHEET_LOG = '발급기록';
 var USER_HEADERS = ['아이디', '이름', '역할', '상태', '솔트', '비밀번호해시', '비밀번호변경필요', '생성일', '마지막로그인'];
@@ -89,7 +89,8 @@ var COL = { id: 0, name: 1, role: 2, status: 3, salt: 4, hash: 5, mustChange: 6,
 var SESSION_SECONDS = 6 * 60 * 60;   // 로그인 유지 6시간 (CacheService 최대치)
 var MAX_FAILS = 5;                   // 비밀번호 5번 틀리면
 var LOCK_SECONDS = 15 * 60;          // 15분 잠금
-var HASH_ROUNDS = 300;
+var HASH_ROUNDS = 300;              // 예전 방식(소금값에 r…$ 표시가 없는 계정) — 로그인하면 아래 강도로 자동으로 바뀜
+var HASH_ROUNDS_NEW = 1500;         // 새 비밀번호의 해시 반복 횟수(소금값 앞에 r1500$ 로 기록)
 
 // ===================== 진입점 =====================
 
@@ -202,6 +203,9 @@ function login_(req) {
   }
   if (user.status !== '사용') throw appError_('사용이 중지된 계정이에요. 관리자에게 문의해 주세요.');
   cache.remove('fail:' + id);
+  if (!/^r\d{3,6}\$/.test(String(user.salt || ''))) {   // 예전 해시 → 더 강한 해시로 바꿔 저장(비밀번호·세션은 그대로)
+    try { var ns = newSalt_(); updateUserField_(user.id, COL.salt, ns); updateUserField_(user.id, COL.hash, hash_(pw, ns)); cacheDrop_('users'); } catch (e) { /* 실패해도 로그인은 계속 */ }
+  }
 
   var token = Utilities.getUuid() + Utilities.getUuid().replace(/-/g, '');
   cache.put('s:' + token, user.id + '|' + sessionVersion_(user.id), SESSION_SECONDS);
@@ -590,7 +594,7 @@ function relayReport_(req) {
       if (String(r[F.job]) !== job) continue;
       var row = i + 2, set = function (col, v) { t.sh.getRange(row, col + 1).setValue(v); };
       if (state === 'accepted') {
-        if (String(r[F.file])) { try { DriveApp.getFileById(String(r[F.file])).setTrashed(true); } catch (e) {} set(F.file, ''); }
+        if (String(r[F.file])) { driveDelete_(String(r[F.file])); set(F.file, ''); }
         set(F.status, '전송 중');
       } else if (state === 'done') {
         var code = String(req.code || '').slice(0, 3);
@@ -604,7 +608,7 @@ function relayReport_(req) {
         set(F.start, safe_(req.start, 19)); set(F.end, safe_(req.end, 19));
       } else if (state === 'failed') {
         set(F.status, '실패'); set(F.result, '중계 서버 오류: ' + safe_(req.message, 120));
-        if (String(r[F.file])) { try { DriveApp.getFileById(String(r[F.file])).setTrashed(true); } catch (e) {} set(F.file, ''); }
+        if (String(r[F.file])) { driveDelete_(String(r[F.file])); set(F.file, ''); }
       } else {
         throw appError_('알 수 없는 상태예요.');
       }
@@ -1180,8 +1184,9 @@ function findUser_(id) {
   return null;
 }
 
+function newSalt_() { return 'r' + HASH_ROUNDS_NEW + '$' + Utilities.getUuid(); }
 function appendUser_(id, name, role, password, mustChange) {
-  var salt = Utilities.getUuid();
+  var salt = newSalt_();
   sheet_(SHEET_USERS).appendRow([id, name, role, '사용', salt, hash_(password, salt), mustChange !== false, new Date(), '']);
   cacheDrop_('users');
 }
@@ -1196,7 +1201,7 @@ function endSessions_(id) {
 }
 
 function setPassword_(id, password, mustChange) {
-  var salt = Utilities.getUuid();
+  var salt = newSalt_();
   updateUserField_(id, COL.salt, salt);
   updateUserField_(id, COL.hash, hash_(password, salt));
   updateUserField_(id, COL.mustChange, !!mustChange);
@@ -1223,8 +1228,9 @@ function publicUser_(u) {
 // ===================== 기타 도우미 =====================
 
 function hash_(password, salt) {
+  var m = /^r(\d{3,6})\$/.exec(String(salt || '')), rounds = m ? Number(m[1]) : HASH_ROUNDS;
   var h = salt + ':' + password;
-  for (var i = 0; i < HASH_ROUNDS; i++) {
+  for (var i = 0; i < rounds; i++) {
     h = toHex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h + ':' + salt, Utilities.Charset.UTF_8));
   }
   return h;
@@ -1943,7 +1949,7 @@ function imStaffMap_(extra) {
 /** 이름·코드 → 직원. 못 찾으면 이름만 남기고 경고 */
 function imStaff_(sm, name, code, warn, label) {
   name = imText_(name, 40); code = imText_(code, 12).toUpperCase();
-  var nc = name.match(/^(.+?)\s*\(\s*([A-Za-z]{2,6}\d{2,5})\s*\)$/);   // 탭 이름 「김상덕(TAE002)」
+  var nc = name.match(/^(.+?)\s*\(\s*([A-Za-z]{2,6}\d{2,5})\s*\)$/);   // 탭 이름 「김예시(TAE002)」
   if (nc) { name = nc[1].trim(); if (!code) code = nc[2].toUpperCase(); }
   name = name.slice(0, 30);
   if (code) {
@@ -2361,3 +2367,62 @@ function imConfigSave_(req) {
   });
   return { ok: true };
 }
+
+// ===================== 보안: 파일 완전 삭제 · 자동 백업 =====================
+/** 팩스로 보낸 PDF(주민번호·신분증 포함)를 휴지통에 남기지 않고 바로 지움. 안 되면 휴지통으로 */
+function driveDelete_(id) {
+  try {
+    var res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id),
+      { method: 'delete', headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    if (res.getResponseCode() === 204 || res.getResponseCode() === 404) return;
+  } catch (e) { /* 아래에서 휴지통으로 */ }
+  try { DriveApp.getFileById(id).setTrashed(true); } catch (e2) {}
+}
+
+var BACKUP_FOLDER_NAME = '노무법인태_시스템_백업(공유금지)';
+var BACKUP_KEEP_DAYS = 30;
+/** 처음 한 번 편집기에서 실행: 매일 새벽 3시(한국 시간) 자동 백업을 켜고 지금 한 번 백업해요. 권한 승인 창이 뜨면 허용해 주세요. */
+function setupBackup() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'backupDaily') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('backupDaily').timeBased().everyDays(1).atHour(3).inTimezone('Asia/Seoul').create();
+  var r = backupNow_('설정');
+  console.log('자동 백업을 켰어요(매일 새벽 3시, ' + BACKUP_KEEP_DAYS + '일 보관). 첫 백업: ' + r.name);
+}
+function backupDaily() { backupNow_('자동'); }
+function backupFolder_() {
+  var id = prop_('BACKUP_FOLDER_ID');
+  if (id) { try { var f0 = DriveApp.getFolderById(id); if (!f0.isTrashed()) return f0; } catch (e) {} }
+  var f = DriveApp.createFolder(BACKUP_FOLDER_NAME);
+  try { f.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE); } catch (e) {}
+  PropertiesService.getScriptProperties().setProperty('BACKUP_FOLDER_ID', f.getId());
+  return f;
+}
+function backupNow_(why) {
+  var ss = ss_(), folder = backupFolder_();
+  var name = ss.getName() + '_백업_' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyyMMdd_HHmm');
+  var copy = DriveApp.getFileById(ss.getId()).makeCopy(name, folder);
+  try { copy.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE); } catch (e) {}
+  // 보관 기간이 지난 백업 정리
+  var cut = Date.now() - BACKUP_KEEP_DAYS * 86400000, removed = 0, kept = 0, it = folder.getFiles();
+  while (it.hasNext()) {
+    var f = it.next();
+    if (f.getId() === copy.getId()) { kept++; continue; }
+    if (f.getDateCreated().getTime() < cut) { driveDelete_(f.getId()); removed++; } else kept++;
+  }
+  var info = { at: new Date().toISOString(), name: name, why: why || '', kept: kept, removed: removed };
+  PropertiesService.getScriptProperties().setProperty('BACKUP_LAST', JSON.stringify(info));
+  return info;
+}
+function backupStatus_(req) {
+  auth_(req, { admin: true });
+  var last = null; try { last = JSON.parse(prop_('BACKUP_LAST') || 'null'); } catch (e) {}
+  var on = false; try { on = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'backupDaily'; }); } catch (e) {}
+  return { last: last, auto: on, keepDays: BACKUP_KEEP_DAYS, folderUrl: prop_('BACKUP_FOLDER_ID') ? 'https://drive.google.com/drive/folders/' + prop_('BACKUP_FOLDER_ID') : '' };
+}
+function backupRun_(req) {
+  var user = auth_(req, { admin: true });
+  var info = withLock_(function () { return backupNow_('수동:' + user.id); });
+  return { last: info };
+}
+ROUTES['admin.backup.status'] = backupStatus_;
+ROUTES['admin.backup.run'] = backupRun_;
